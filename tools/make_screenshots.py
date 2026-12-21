@@ -95,11 +95,11 @@ def header(name):
         bezel = Image.new("RGB", (screen.width + 12, screen.height + 12), (58, 70, 92))
         canvas.paste(bezel, (x - 6, top - 6), rounded(bezel, 28))
         canvas.paste(screen, (x, top), rounded(screen, 24))
-    canvas.save(os.path.join(OUT, name), quality=90)
+    canvas.save(os.path.join(OUT, name))
 
 framed("1-move-your-car.png", "Know when to move", "No ticket, no problem", "parked.png")
 free_panel("2-free-private.png")
 framed("3-block-history.png", "View ticket history", "By season and ticket type", "expanded.png")
 framed("4-schedule.png", "Holidays handled", "Reminders skip suspended days", "schedule.png")
 framed("5-reminders.png", "Choose your reminders", "The evening before and the morning of", "settings.png")
-header("header.jpg")
+header("header.png")
