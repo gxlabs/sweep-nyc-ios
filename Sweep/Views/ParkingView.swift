@@ -146,13 +146,16 @@ struct ParkingView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Divider()
                     BlockMore(option: option)
-                    Button {
-                        scheduleBlock = option
-                    } label: {
-                        Label("Schedule", systemImage: "calendar")
-                            .frame(maxWidth: .infinity)
+                    // The parked card has its own Schedule button, next to Remove spot.
+                    if store.spot == nil || exploring {
+                        Button {
+                            scheduleBlock = option
+                        } label: {
+                            Label("Schedule", systemImage: "calendar")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .buttonStyle(.bordered)
                 }
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
@@ -185,7 +188,7 @@ struct ParkingView: View {
     @ViewBuilder
     private var card: some View {
         if let spot = store.spot, !exploring {
-            SpotCard(spot: spot, clear: { confirmClear = true })
+            SpotCard(spot: spot, schedule: { scheduleBlock = $0 }, clear: { confirmClear = true })
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 PinPreview(options: preview, loading: previewLoading, zoomedOut: zoomedOut)
@@ -336,6 +339,7 @@ struct ParkingView: View {
 private struct SpotCard: View {
     @Environment(AppStore.self) private var store
     let spot: ParkedSpot
+    let schedule: (CurbOption) -> Void
     let clear: () -> Void
 
     var body: some View {
@@ -361,13 +365,12 @@ private struct SpotCard: View {
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 10) {
-                if let option = spot.option, let other = store.otherSide {
+                if let option = spot.option {
                     Button {
-                        Task { await store.switchSide() }
+                        schedule(option)
                     } label: {
-                        Text(other.street == option.street ? "Switch to \(other.sideText.lowercased())" : "Switch to \(other.street)")
+                        Label("Schedule", systemImage: "calendar")
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)

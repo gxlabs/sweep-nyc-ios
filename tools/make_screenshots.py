@@ -130,4 +130,4 @@ framed("3-block-history.png", "View ticket history", "By season and ticket type"
 framed("4-schedule.png", "Holidays handled", "Reminders skip suspended days", "schedule.png")
 framed("5-reminders.png", "Choose your reminders", "The evening before and the morning of", "settings.png")
 creative("header-3840x1646.png", (3840, 1646), (1646, 661), ["parked.png"], ["tickets.png"], 880, tilt=-9)
-creative("search-3840x2560.png", (3840, 2560), (2168, 1030), ["parked.png"], [], 1000, text_cx=2600, phone_x=330)
+creative("search-3840x2560.png", (3840, 2560), (2168, 1030), ["parked.png"], [], 1090, text_cx=2640, phone_x=250)
