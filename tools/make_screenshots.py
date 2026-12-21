@@ -88,7 +88,7 @@ def header(name):
     for line in ["Street cleaning reminders and", "ticket alerts for New York City."]:
         draw.text((120, y), line, font=font(58, b"Medium"), fill=SOFT); y += 76
     draw.text((120, y + 34), "Free. No account. No data collected.", font=font(46, b"Semibold"), fill=WHITE)
-    for i, shot in enumerate(["parked.png", "map.png", "schedule.png"]):
+    for i, shot in enumerate(["parked.png", "map.png", "tickets.png"]):
         screen = Image.open(os.path.join(RAW, shot)).convert("RGB")
         screen = screen.resize((250, int(250 * screen.height / screen.width)), Image.LANCZOS)
         x, top = 1060 + i * 280, 110 + (i % 2) * 70
