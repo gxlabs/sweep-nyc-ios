@@ -3,6 +3,7 @@
 price, review contact and screenshots. Does not submit anything for review.
 
     python tools/asc.py [--screenshots] [--build <number>]
+    python tools/asc.py --only-screenshots      # screenshots and nothing else
 
 Needs PyJWT and httpx, and the API key in ~/.appstoreconnect (ids from ASC_KEY_ID / ASC_ISSUER_ID).
 """
@@ -21,7 +22,7 @@ KEYWORDS = "alternate side parking,ASP,street sweeping,parking ticket,tow,New Yo
 PROMO = "Free, and always will be. Know when to move your car for street cleaning in New York City, with no account, no ads and no data collected."
 DESCRIPTION = """Sweep NYC tells New York City drivers when to move the car for street cleaning, and warns you when the city writes a ticket against your plate.
 
-It is free, and always will be. It runs on public data the city publishes for free, so it doesn't charge for it.
+Free as the public city data it uses.
 
 KNOW WHEN TO MOVE
 • Drop a pin where you parked, or let it save your spot when CarPlay disconnects.
@@ -77,11 +78,40 @@ def patch(kind, id, attributes, label):
     print(f"{label}: {'ok' if result is not None else 'FAILED'}")
     return result
 
+def upload_screenshots(loc):
+    frames = sorted(SHOTS.glob("[0-9]-*.png"))
+    sets = call("GET", f"/v1/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")["data"]
+    shot_set = next((s for s in sets if s["attributes"]["screenshotDisplayType"] == "APP_IPHONE_67"), None)
+    if shot_set is None:
+        shot_set = call("POST", "/v1/appScreenshotSets", json={"data": {"type": "appScreenshotSets",
+            "attributes": {"screenshotDisplayType": "APP_IPHONE_67"},
+            "relationships": {"appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]
+    for shot in call("GET", f"/v1/appScreenshotSets/{shot_set['id']}/appScreenshots")["data"]:
+        call("DELETE", f"/v1/appScreenshots/{shot['id']}")
+    for frame in frames:
+        data = frame.read_bytes()
+        reserved = call("POST", "/v1/appScreenshots", json={"data": {"type": "appScreenshots",
+            "attributes": {"fileName": frame.name, "fileSize": len(data)},
+            "relationships": {"appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": shot_set["id"]}}}}})["data"]
+        for op in reserved["attributes"]["uploadOperations"]:
+            r = client.request(op["method"], op["url"], headers={h["name"]: h["value"] for h in op["requestHeaders"]},
+                               content=data[op["offset"]:op["offset"] + op["length"]])
+            r.raise_for_status()
+        patch("appScreenshots", reserved["id"], {"uploaded": True, "sourceFileChecksum": hashlib.md5(data).hexdigest()}, f"  screenshot {frame.name}")
+    ordered = sorted(call("GET", f"/v1/appScreenshotSets/{shot_set['id']}/appScreenshots")["data"], key=lambda s: s["attributes"]["fileName"])
+    call("PATCH", f"/v1/appScreenshotSets/{shot_set['id']}/relationships/appScreenshots", json={"data": [{"type": "appScreenshots", "id": s["id"]} for s in ordered]})
+    print(f"screenshots: {len(ordered)} in the 6.9-inch set")
+
+
 def main():
     app = call("GET", f"/v1/apps?filter[bundleId]={BUNDLE_ID}")["data"][0]
     app_id = app["id"]
     version = call("GET", f"/v1/apps/{app_id}/appStoreVersions?limit=5")["data"][0]
     print("version", version["attributes"]["versionString"], version["attributes"]["appStoreState"])
+    if "--only-screenshots" in sys.argv:
+        # Leaves every text field alone: those may have been edited by hand in App Store Connect.
+        upload_screenshots(call("GET", f"/v1/appStoreVersions/{version['id']}/appStoreVersionLocalizations")["data"][0])
+        return
 
     # Privacy policy.
     info = call("GET", f"/v1/apps/{app_id}/appInfos")["data"][0]
@@ -157,27 +187,6 @@ def main():
             print(f"build {number}: not ready ({builds[0]['attributes']['processingState'] if builds else 'not found'})")
 
     if "--screenshots" in sys.argv:
-        frames = sorted(SHOTS.glob("[0-9]-*.png"))
-        sets = call("GET", f"/v1/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")["data"]
-        shot_set = next((s for s in sets if s["attributes"]["screenshotDisplayType"] == "APP_IPHONE_67"), None)
-        if shot_set is None:
-            shot_set = call("POST", "/v1/appScreenshotSets", json={"data": {"type": "appScreenshotSets",
-                "attributes": {"screenshotDisplayType": "APP_IPHONE_67"},
-                "relationships": {"appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"]}}}}})["data"]
-        for shot in call("GET", f"/v1/appScreenshotSets/{shot_set['id']}/appScreenshots")["data"]:
-            call("DELETE", f"/v1/appScreenshots/{shot['id']}")
-        for frame in frames:
-            data = frame.read_bytes()
-            reserved = call("POST", "/v1/appScreenshots", json={"data": {"type": "appScreenshots",
-                "attributes": {"fileName": frame.name, "fileSize": len(data)},
-                "relationships": {"appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": shot_set["id"]}}}}})["data"]
-            for op in reserved["attributes"]["uploadOperations"]:
-                r = client.request(op["method"], op["url"], headers={h["name"]: h["value"] for h in op["requestHeaders"]},
-                                   content=data[op["offset"]:op["offset"] + op["length"]])
-                r.raise_for_status()
-            patch("appScreenshots", reserved["id"], {"uploaded": True, "sourceFileChecksum": hashlib.md5(data).hexdigest()}, f"  screenshot {frame.name}")
-        ordered = sorted(call("GET", f"/v1/appScreenshotSets/{shot_set['id']}/appScreenshots")["data"], key=lambda s: s["attributes"]["fileName"])
-        call("PATCH", f"/v1/appScreenshotSets/{shot_set['id']}/relationships/appScreenshots", json={"data": [{"type": "appScreenshots", "id": s["id"]} for s in ordered]})
-        print(f"screenshots: {len(ordered)} in the 6.9-inch set")
+        upload_screenshots(loc)
 
 main()
