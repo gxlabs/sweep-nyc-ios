@@ -17,8 +17,6 @@ BUNDLE_ID = "co.gxlabs.sweep-nyc"
 SHOTS = Path(__file__).resolve().parent.parent / "appstore"
 SITE = "https://www.gxlabs.co/sweep-nyc"
 
-NAME = "Sweep NYC"
-SUBTITLE = "Street cleaning reminders"
 KEYWORDS = "alternate side parking,ASP,street sweeping,parking ticket,tow,New York,sweeper,car,alert,sign"
 PROMO = "Free, and always will be. Know when to move your car for street cleaning in New York City, with no account, no ads and no data collected."
 DESCRIPTION = """Sweep NYC tells New York City drivers when to move the car for street cleaning, and warns you when the city writes a ticket against your plate.
@@ -58,7 +56,7 @@ All data comes from NYC Open Data and nyc.gov. The app has no backend and collec
 
 The app is not affiliated with the City of New York, and says so in Settings > About."""
 
-assert len(NAME) <= 30 and len(SUBTITLE) <= 30 and len(KEYWORDS) <= 100 and len(PROMO) <= 170 and len(DESCRIPTION) <= 4000, (len(SUBTITLE), len(KEYWORDS), len(PROMO))
+assert len(KEYWORDS) <= 100 and len(PROMO) <= 170 and len(DESCRIPTION) <= 4000, (len(KEYWORDS), len(PROMO))
 
 client = httpx.Client(timeout=300)
 
@@ -85,10 +83,11 @@ def main():
     version = call("GET", f"/v1/apps/{app_id}/appStoreVersions?limit=5")["data"][0]
     print("version", version["attributes"]["versionString"], version["attributes"]["appStoreState"])
 
-    # Name, subtitle and privacy policy.
+    # Privacy policy.
     info = call("GET", f"/v1/apps/{app_id}/appInfos")["data"][0]
     info_loc = call("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"][0]
-    patch("appInfoLocalizations", info_loc["id"], {"name": NAME, "subtitle": SUBTITLE, "privacyPolicyUrl": f"{SITE}/privacy-policy"}, "name, subtitle, privacy policy URL")
+    # The name and subtitle are edited by hand in App Store Connect: never set them here.
+    patch("appInfoLocalizations", info_loc["id"], {"privacyPolicyUrl": f"{SITE}/privacy-policy"}, "privacy policy URL")
 
     # Categories.
     result = call("PATCH", f"/v1/appInfos/{info['id']}", json={"data": {"type": "appInfos", "id": info["id"], "relationships": {

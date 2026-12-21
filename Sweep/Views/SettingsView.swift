@@ -187,7 +187,7 @@ private struct AboutView: View {
             }
 
             Section {
-                Text("Sweep NYC is free, and always will be. It runs on public data the city publishes for free, so it doesn't charge for it.")
+                Text("This app is free just like the public city data that it runs on.")
                 Text("There is no account, no ads and no tracking. Your parking spot and license plates stay on your iPhone.")
             } header: {
                 Text("Free and private")
