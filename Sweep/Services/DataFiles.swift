@@ -7,10 +7,12 @@ import Foundation
 /// the app. `checkForUpdate` compares the version on hand with a small manifest on a server and
 /// downloads a newer set when there is one; the new set is used from the next launch.
 enum DataFiles {
-    /// Where the manifest is published. Nil until the data is hosted somewhere: no check is made.
+    /// Where the manifest is published: a static file on the gxlabs website. The `v1` in the path is
+    /// the data format this app version reads, so a future format gets its own path and older app
+    /// versions keep working. A manifest with version 0 and no files means "nothing newer yet".
     ///
     /// Manifest: `{"version": 20270301, "files": [{"name": "sweep.gpkg", "url": "https://…", "sha256": "…"}, …]}`
-    static let manifestURL: URL? = nil
+    static let manifestURL: URL? = URL(string: "https://www.gxlabs.co/sweep-nyc/data/v1/manifest.json")
 
     private static let versionKey = "sweep.data.version"
     private static let checkedKey = "sweep.data.checkedAt"

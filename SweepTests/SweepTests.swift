@@ -355,3 +355,14 @@ struct KaneStreetRegressionTests {
         #expect(CleaningRule(weekdays: [2, 3, 4, 5, 6, 7], startMinute: 450, endMinute: 480).signDayLines == ["Except Sunday"])
     }
 }
+
+struct DataManifestTests {
+    /// The placeholder published until there is newer data: it must decode and offer nothing.
+    @Test func emptyManifestMeansNothingNewer() throws {
+        let manifest = try JSONDecoder().decode(DataFiles.Manifest.self, from: Data(#"{"version": 0, "files": []}"#.utf8))
+        #expect(manifest.version == 0)
+        #expect(manifest.files.isEmpty)
+        #expect(manifest.version <= DataFiles.bundledVersion)
+        #expect(DataFiles.manifestURL?.host() == "www.gxlabs.co")
+    }
+}
