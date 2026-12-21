@@ -98,9 +98,8 @@ def header(name):
     canvas.save(os.path.join(OUT, name), quality=90)
 
 framed("1-move-your-car.png", "Know when to move your car", "Street cleaning rules for the exact side of the block you parked on", "parked.png")
-framed("2-ticket-risk.png", "See where tickets get written", "Ticket risk for every block, from the city's own records", "map.png")
-free_panel("3-free-private.png")
-framed("4-block-history.png", "Ticket history for your block", "By season and by ticket type", "expanded.png")
-framed("5-schedule.png", "Holidays already handled", "Reminders skip the days alternate side parking is suspended", "schedule.png")
-framed("6-reminders.png", "Reminders that fit your routine", "The evening before, and before cleaning starts", "settings.png")
+free_panel("2-free-private.png")
+framed("3-block-history.png", "Ticket history for your block", "By season and by ticket type", "expanded.png")
+framed("4-schedule.png", "Holidays already handled", "Reminders skip the days alternate side parking is suspended", "schedule.png")
+framed("5-reminders.png", "Reminders that fit your routine", "The evening before, and before cleaning starts", "settings.png")
 header("header.jpg")
