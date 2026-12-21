@@ -77,7 +77,7 @@ def free_panel(name):
         y += 46
     canvas.save(os.path.join(OUT, name))
 
-def creative(name, size, safe, left, right, phone_w, tilt=0):
+def creative(name, size, safe, left, right, phone_w, tilt=0, text_cx=None, phone_x=None):
     """A product page header or search result asset, at Apple's sizes. The icon, name and
     lines sit inside a centred `safe` box, since the asset crops differently on every device;
     the phones fill the flanks, which may be cropped."""
@@ -91,14 +91,15 @@ def creative(name, size, safe, left, right, phone_w, tilt=0):
     block = icon_side + 70 * k + 2 * 112 * k + 40 * k + 80 * k
     y = (h - block) / 2
     name_w = draw.textlength("Sweep NYC", font=title)
-    x = (w - (icon_side + 50 * k + name_w)) / 2
+    cx = text_cx or w / 2      # centre of the words
+    x = cx - (icon_side + 50 * k + name_w) / 2
     icon = Image.open(ICON).convert("RGB").resize((icon_side, icon_side), Image.LANCZOS)
     canvas.paste(icon, (int(x), int(y)), rounded(icon, int(52 * k)))
     draw.text((x + icon_side + 50 * k, y + icon_side / 2), "Sweep NYC", font=title, fill=WHITE, anchor="lm")
     y += icon_side + 70 * k
     for text in lines:
-        draw.text((w / 2, y), text, font=line, fill=SOFT, anchor="mt"); y += 112 * k
-    draw.text((w / 2, y + 40 * k), "Free. No account. No data collected.", font=free, fill=WHITE, anchor="mt")
+        draw.text((cx, y), text, font=line, fill=SOFT, anchor="mt"); y += 112 * k
+    draw.text((cx, y + 40 * k), "Free. No account. No data collected.", font=free, fill=WHITE, anchor="mt")
     flank = (w - safe[0]) / 2
     for shots, x0 in ((left, 0), (right, w - flank)):
         gap = (flank - len(shots) * phone_w) / (len(shots) + 1)
@@ -116,6 +117,8 @@ def creative(name, size, safe, left, right, phone_w, tilt=0):
                 cx = x0 + flank * (n + 0.5) / len(shots) + out * 0.02 * flank
                 rise = (1 if (n % 2) == (x0 == 0) else -1) * 0.05 * h * (len(shots) > 1)
                 px, top = int(cx - phone.width / 2), int((h - phone.height) / 2 + 0.025 * h + rise)
+            elif phone_x is not None:
+                px, top = phone_x, (h - phone.height) // 2      # one straight phone at a set place
             else:
                 px, top = px - 12, top - 12
             canvas.paste(phone, (px, top), phone)
@@ -127,4 +130,4 @@ framed("3-block-history.png", "View ticket history", "By season and ticket type"
 framed("4-schedule.png", "Holidays handled", "Reminders skip suspended days", "schedule.png")
 framed("5-reminders.png", "Choose your reminders", "The evening before and the morning of", "settings.png")
 creative("header-3840x1646.png", (3840, 1646), (1646, 661), ["parked.png"], ["tickets.png"], 880, tilt=-9)
-creative("search-3840x2560.png", (3840, 2560), (2168, 1030), ["parked.png"], ["tickets.png"], 1060, tilt=-9)
+creative("search-3840x2560.png", (3840, 2560), (2168, 1030), ["parked.png"], [], 1000, text_cx=2600, phone_x=330)
