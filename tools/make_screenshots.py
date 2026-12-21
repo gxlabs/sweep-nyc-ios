@@ -10,6 +10,7 @@ RAW, OUT = sys.argv[1], sys.argv[2]
 ICON = os.path.join(os.path.dirname(__file__), "../Sweep/Assets.xcassets/AppIcon.appiconset/icon.png")
 W, H = 1320, 2868
 NAVY, RED, WHITE, SOFT = (16, 28, 48), (217, 48, 48), (255, 255, 255), (190, 203, 222)
+GREEN = (0, 122, 77)      # the green of a parking sign: the good-news panel
 
 def font(size, weight=b"Bold"):
     f = ImageFont.truetype("/System/Library/Fonts/SFNS.ttf", size)
@@ -55,7 +56,7 @@ def framed(name, headline, sub, shot):
     canvas.save(os.path.join(OUT, name))
 
 def free_panel(name):
-    canvas = Image.new("RGB", (W, H), RED)
+    canvas = Image.new("RGB", (W, H), GREEN)
     draw = ImageDraw.Draw(canvas)
     icon = Image.open(ICON).convert("RGB").resize((360, 360), Image.LANCZOS)
     ring = Image.new("RGB", (392, 392), WHITE)
