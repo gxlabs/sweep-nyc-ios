@@ -1,0 +1,72 @@
+name: Sweep
+options:
+  bundleIdPrefix: co.gxlabs
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: "57MXTRM398"
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "2"
+targets:
+  Sweep:
+    type: application
+    platform: iOS
+    sources:
+      - Sweep
+    info:
+      path: Sweep/Info.plist
+      properties:
+        CFBundleDisplayName: Sweep NYC
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSLocationWhenInUseUsageDescription: Sweep uses your location to find the street cleaning rules where you parked.
+        BGTaskSchedulerPermittedIdentifiers:
+          - co.gxlabs.sweep-nyc.refresh
+        UIBackgroundModes:
+          - fetch
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.gxlabs.sweep-nyc
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  SweepTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - SweepTests
+    dependencies:
+      - target: Sweep
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: co.gxlabs.sweep-nyc.tests
+  SweepUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - SweepUITests
+    dependencies:
+      - target: Sweep
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: co.gxlabs.sweep-nyc.uitests
+schemes:
+  Sweep:
+    build:
+      targets:
+        Sweep: all
+        SweepTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SweepTests
+        - SweepUITests
