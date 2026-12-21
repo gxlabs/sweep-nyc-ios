@@ -125,8 +125,8 @@ def creative(name, size, safe, left, right, phone_w, tilt=0, text_cx=None, phone
             canvas.paste(phone, (px, top), phone)
     canvas.save(os.path.join(OUT, name))
 
-framed("1-move-your-car.png", "Know when to move", "No ticket, no problem", "parked.png")
-free_panel("2-free-private.png")
+framed("2-move-your-car.png", "Know when to move", "No ticket, no problem", "parked.png")
+free_panel("1-free-private.png")
 framed("3-block-history.png", "View ticket history", "By season and ticket type", "expanded.png")
 framed("4-schedule.png", "Holidays handled", "Reminders skip suspended days", "schedule.png")
 framed("5-reminders.png", "Choose your reminders", "The evening before and the morning of", "settings.png")
