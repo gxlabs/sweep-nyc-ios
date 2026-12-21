@@ -28,3 +28,13 @@ Set your own `DEVELOPMENT_TEAM` and bundle identifier in `project.yml` to run on
     python3 tools/build_risk.py   # writes Sweep/Resources/sweep.gpkg and data.json
 
 `tools/make_icon.swift` draws the app icon and `tools/make_screenshots.py` composes the App Store screenshots in `appstore/`.
+
+## License
+
+Source available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): you may read, change and share this code for noncommercial purposes only. It may not be sold or used to make money.
+
+Required Notice: Copyright gxlabs LLC (https://www.gxlabs.co)
+
+The name Sweep NYC and its icon are not covered by this license.
+
+The street and ticket data comes from NYC Open Data and stays subject to the city's own terms.
