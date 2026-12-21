@@ -155,7 +155,7 @@ struct ShortcutGuideView: View {
     }
 }
 
-/// Who made the app, why it is free, where its data comes from, and a way to say thanks.
+/// Who made the app, why it is free, and where its data comes from.
 private struct AboutView: View {
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
@@ -208,14 +208,6 @@ private struct AboutView: View {
                 Link("Privacy policy", destination: URL(string: "https://www.gxlabs.co/sweep-nyc/privacy-policy")!)
                 Link("Terms and conditions", destination: URL(string: "https://www.gxlabs.co/sweep-nyc/terms-and-conditions")!)
                 Link("Source code", destination: URL(string: "https://github.com/gxlabs/sweep-nyc-ios")!)
-            }
-
-            Section {
-                Link(destination: URL(string: "https://buymeacoffee.com/gxlabs")!) {
-                    Label("Buy me a coffee", systemImage: "cup.and.saucer.fill")
-                }
-            } footer: {
-                Text("Sweep NYC stays free either way. If it saved you a ticket and you'd like to say thanks, a donation is welcome.")
             }
         }
         .navigationTitle("About")
