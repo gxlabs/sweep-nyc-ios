@@ -77,7 +77,7 @@ def free_panel(name):
         y += 46
     canvas.save(os.path.join(OUT, name))
 
-def creative(name, size, safe, left, right, phone_w):
+def creative(name, size, safe, left, right, phone_w, tilt=0):
     """A product page header or search result asset, at Apple's sizes. The icon, name and
     lines sit inside a centred `safe` box, since the asset crops differently on every device;
     the phones fill the flanks, which may be cropped."""
@@ -106,9 +106,16 @@ def creative(name, size, safe, left, right, phone_w):
             screen = Image.open(os.path.join(RAW, shot)).convert("RGB")
             screen = screen.resize((phone_w, int(phone_w * screen.height / screen.width)), Image.LANCZOS)
             px, top = int(x0 + gap + n * (phone_w + gap)), (h - screen.height) // 2 + (70 if n % 2 else -70) * (len(shots) > 1)
-            bezel = Image.new("RGB", (screen.width + 24, screen.height + 24), (58, 70, 92))
-            canvas.paste(bezel, (px - 12, top - 12), rounded(bezel, 60))
-            canvas.paste(screen, (px, top), rounded(screen, 50))
+            r = int(phone_w * 0.128)
+            phone = rounded(Image.new("RGB", (screen.width + 24, screen.height + 24), (58, 70, 92)), r)
+            phone.paste(screen, (12, 12), rounded(screen, r - 10))
+            if tilt:
+                # Tilted phones lean in towards the words and run off the outer edge.
+                phone = phone.rotate(tilt if x0 == 0 else -tilt, expand=True, resample=Image.BICUBIC)
+                px = int(x0 + flank / 2 - phone.width / 2 + (-90 if x0 == 0 else 90)); top = (h - phone.height) // 2 + 60
+            else:
+                px, top = px - 12, top - 12
+            canvas.paste(phone, (px, top), phone)
     canvas.save(os.path.join(OUT, name))
 
 framed("1-move-your-car.png", "Know when to move", "No ticket, no problem", "parked.png")
@@ -117,4 +124,4 @@ framed("3-block-history.png", "View ticket history", "By season and ticket type"
 framed("4-schedule.png", "Holidays handled", "Reminders skip suspended days", "schedule.png")
 framed("5-reminders.png", "Choose your reminders", "The evening before and the morning of", "settings.png")
 creative("header-3840x1646.png", (3840, 1646), (1646, 661), ["parked.png", "map.png"], ["tickets.png", "schedule.png"], 470)
-creative("search-3840x2560.png", (3840, 2560), (2168, 1030), ["parked.png"], ["tickets.png"], 640)
+creative("search-3840x2560.png", (3840, 2560), (2168, 1030), ["parked.png"], ["tickets.png"], 860, tilt=-9)
