@@ -202,7 +202,7 @@ private struct AboutView: View {
             Section {
                 Text("Sign locations come from NYC DOT and can be out of date. The sign on the street always wins.")
                 Text("Ticket risk counts tickets the city recorded on each block from \(RiskLayer.periodText). It shows where enforcement is heavy, not your odds of a ticket.")
-                Text("Sweep NYC is not affiliated with the City of New York. Data from NYC Open Data.")
+                Text("Sweep NYC is an unofficial app, not affiliated with the City of New York. Data from NYC Open Data.")
             } header: {
                 Text("About the data")
             }
