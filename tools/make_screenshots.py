@@ -102,7 +102,7 @@ def creative(name, size, safe, left, right, phone_w, tilt=0):
     flank = (w - safe[0]) / 2
     for shots, x0 in ((left, 0), (right, w - flank)):
         gap = (flank - len(shots) * phone_w) / (len(shots) + 1)
-        for n, shot in enumerate(shots):
+        for n, shot in (list(enumerate(shots)) if x0 == 0 else list(enumerate(shots))[::-1]):  # inner phone on top
             screen = Image.open(os.path.join(RAW, shot)).convert("RGB")
             screen = screen.resize((phone_w, int(phone_w * screen.height / screen.width)), Image.LANCZOS)
             px, top = int(x0 + gap + n * (phone_w + gap)), (h - screen.height) // 2 + (70 if n % 2 else -70) * (len(shots) > 1)
@@ -112,7 +112,10 @@ def creative(name, size, safe, left, right, phone_w, tilt=0):
             if tilt:
                 # Tilted phones lean in towards the words and run off the outer edge.
                 phone = phone.rotate(tilt if x0 == 0 else -tilt, expand=True, resample=Image.BICUBIC)
-                px = int(x0 + flank / 2 - phone.width / 2 + (-90 if x0 == 0 else 90)); top = (h - phone.height) // 2 + 60
+                out = -1 if x0 == 0 else 1
+                cx = x0 + flank * (n + 0.5) / len(shots) + out * 0.02 * flank
+                rise = (1 if (n % 2) == (x0 == 0) else -1) * 0.05 * h * (len(shots) > 1)
+                px, top = int(cx - phone.width / 2), int((h - phone.height) / 2 + 0.025 * h + rise)
             else:
                 px, top = px - 12, top - 12
             canvas.paste(phone, (px, top), phone)
@@ -123,5 +126,5 @@ free_panel("2-free-private.png")
 framed("3-block-history.png", "View ticket history", "By season and ticket type", "expanded.png")
 framed("4-schedule.png", "Holidays handled", "Reminders skip suspended days", "schedule.png")
 framed("5-reminders.png", "Choose your reminders", "The evening before and the morning of", "settings.png")
-creative("header-3840x1646.png", (3840, 1646), (1646, 661), ["parked.png", "map.png"], ["tickets.png", "schedule.png"], 470)
-creative("search-3840x2560.png", (3840, 2560), (2168, 1030), ["parked.png"], ["tickets.png"], 860, tilt=-9)
+creative("header-3840x1646.png", (3840, 1646), (1646, 661), ["parked.png"], ["tickets.png"], 880, tilt=-9)
+creative("search-3840x2560.png", (3840, 2560), (2168, 1030), ["parked.png"], ["tickets.png"], 1060, tilt=-9)

@@ -159,8 +159,13 @@ struct ShortcutGuideView: View {
 private struct AboutView: View {
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+        // The build number is only useful while developing: App Store builds show the version alone.
+        #if DEBUG
         let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
         return "\(v) (\(b))"
+        #else
+        return v
+        #endif
     }
 
     var body: some View {
@@ -187,7 +192,7 @@ private struct AboutView: View {
             }
 
             Section {
-                Text("This app is free just like the public city data that it runs on.")
+                Text("This app is free just like the public city data that it uses.")
                 Text("There is no account, no ads and no tracking. Your parking spot and license plates stay on your iPhone.")
             } header: {
                 Text("Free and private")
