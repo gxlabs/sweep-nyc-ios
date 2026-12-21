@@ -77,20 +77,11 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Sign locations come from NYC DOT and can be out of date. The sign on the street always wins.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text("Ticket risk counts street cleaning tickets the city recorded on each block from \(RiskLayer.periodText). It shows where enforcement is heavy, not your odds of a ticket.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text("Sweep NYC is free. It runs on public data the city publishes for free, so it doesn't charge for it.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text("Sweep NYC is not affiliated with the City of New York. Data from NYC Open Data.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("About the data")
+                    NavigationLink {
+                        AboutView()
+                    } label: {
+                        Label("About", systemImage: "info.circle")
+                    }
                 }
             }
             .navigationTitle("Settings")
@@ -160,6 +151,74 @@ struct ShortcutGuideView: View {
             }
         }
         .navigationTitle("Automatic parking")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Who made the app, why it is free, where its data comes from, and a way to say thanks.
+private struct AboutView: View {
+    private var version: String {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
+        return "\(v) (\(b))"
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 8) {
+                    Image("AppLogo")
+                        .resizable()
+                        .frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .accessibilityHidden(true)
+                    Text("Sweep NYC").font(.headline)
+                    Text("Version \(version)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Link("Built by gxlabs LLC", destination: URL(string: "https://www.gxlabs.co")!)
+                        Text("·").foregroundStyle(.secondary)
+                        Link("Support", destination: URL(string: "https://www.gxlabs.co/sweep-nyc/support")!)
+                    }
+                    .font(.caption)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+            }
+
+            Section {
+                Text("Sweep NYC is free, and always will be. It runs on public data the city publishes for free, so it doesn't charge for it.")
+                Text("There is no account, no ads and no tracking. Your parking spot and license plates stay on your iPhone.")
+            } header: {
+                Text("Free and private")
+            }
+            .font(.footnote)
+
+            Section {
+                Text("Sign locations come from NYC DOT and can be out of date. The sign on the street always wins.")
+                Text("Ticket risk counts tickets the city recorded on each block from \(RiskLayer.periodText). It shows where enforcement is heavy, not your odds of a ticket.")
+                Text("Sweep NYC is not affiliated with the City of New York. Data from NYC Open Data.")
+            } header: {
+                Text("About the data")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+
+            Section {
+                Link("Privacy policy", destination: URL(string: "https://www.gxlabs.co/sweep-nyc/privacy-policy")!)
+                Link("Terms and conditions", destination: URL(string: "https://www.gxlabs.co/sweep-nyc/terms-and-conditions")!)
+                Link("Source code", destination: URL(string: "https://github.com/gxlabs/sweep-nyc-ios")!)
+            }
+
+            Section {
+                Link(destination: URL(string: "https://buymeacoffee.com/gxlabs")!) {
+                    Label("Buy me a coffee", systemImage: "cup.and.saucer.fill")
+                }
+            } footer: {
+                Text("Sweep NYC stays free either way. If it saved you a ticket and you'd like to say thanks, a donation is welcome.")
+            }
+        }
+        .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
