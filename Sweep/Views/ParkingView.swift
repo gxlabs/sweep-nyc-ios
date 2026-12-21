@@ -543,10 +543,10 @@ private struct BlockMore: View {
 
     var body: some View {
         let season = Season.of(.now)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Tickets per year")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.headline)
                 Spacer()
                 // Which tickets to show, here and on the map.
                 Picker("Tickets shown", selection: $kind) {
@@ -563,18 +563,18 @@ private struct BlockMore: View {
                     SeasonBars(risk: risk, daysPerWeek: option.rule.weekdays.count, current: season, dark: colorScheme == .dark)
                     Text(([BlockRisk.weeklyText(risk.overall, daysPerWeek: option.rule.weekdays.count).capitalizedFirst + " across the year."]
                           + [risk.timingText(for: option.rule)].compactMap { $0 }).joined(separator: " "))
-                        .font(.footnote)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("No ticket records matched this block.")
-                        .font(.footnote)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             } else {
                 TypeBars(rows: typeRows, selected: shownKind == kindNames.count - 1 ? nil : shownKind, dark: colorScheme == .dark)
                 Text("All year. Only street cleaning tickets are split by season.")
-                    .font(.footnote)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
@@ -605,24 +605,25 @@ private struct TypeBars: View {
 
     var body: some View {
         let top = max(rows.compactMap(\.weekly).max() ?? 0, 0.1)
-        VStack(alignment: .leading, spacing: 5) {
+        // A grid, so the label column is as wide as the longest name and every row keeps one text size.
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 9) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 let picked = selected == nil || selected == index
-                HStack(spacing: 8) {
+                GridRow {
                     Text(row.name)
-                        .font(.caption.weight(selected == index ? .semibold : .regular))
+                        .font(.subheadline.weight(selected == index ? .semibold : .regular))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: 118, alignment: .leading)
+                        .fixedSize()
                     GeometryReader { proxy in
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 4)
                             .fill(RiskLayer.color(level: 2, dark: dark))
                             .frame(width: (row.weekly ?? 0) > 0 ? max(3, proxy.size.width * (row.weekly ?? 0) / top) : 0)
                     }
-                    .frame(height: 10)
+                    .frame(height: 14)
                     Text(row.weekly.map { Self.number($0 * 52) } ?? "–")
-                        .font(.caption.monospacedDigit())
-                        .frame(width: 38, alignment: .trailing)
+                        .font(.subheadline.monospacedDigit())
+                        .fixedSize()
+                        .gridColumnAlignment(.trailing)
                 }
                 .opacity(picked ? 1 : 0.4)
                 .accessibilityElement(children: .ignore)
@@ -631,7 +632,8 @@ private struct TypeBars: View {
             if selected == nil {
                 let total = rows.compactMap(\.weekly).reduce(0, +)
                 Text("Total: \(Self.number(total * 52)) tickets a year")
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
+                    .gridCellColumns(3)
             }
         }
     }
@@ -647,24 +649,24 @@ private struct SeasonBars: View {
 
     var body: some View {
         let top = max(risk.seasonal.max() ?? 0, 0.1)
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 9) {
             ForEach(Season.allCases, id: \.rawValue) { season in
                 let rate = risk.rate(in: season)
                 let weekly = rate * Double(max(daysPerWeek, 1))
                 HStack(spacing: 8) {
                     Text(season.name.capitalized + (season == current ? " (now)" : ""))
-                        .font(.caption.weight(season == current ? .semibold : .regular))
-                        .frame(width: 92, alignment: .leading)
+                        .font(.subheadline.weight(season == current ? .semibold : .regular))
+                        .frame(width: 118, alignment: .leading)
                     GeometryReader { proxy in
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 4)
                             .fill(RiskLayer.color(level: risk.level(in: season), dark: dark))
                             .frame(width: max(3, proxy.size.width * rate / top))
                     }
-                    .frame(height: 12)
+                    .frame(height: 14)
                     // Tickets written in that season (13 weeks), so the four add up to the year.
                     Text(TypeBars.number(weekly * 13))
-                        .font(.caption.monospacedDigit())
-                        .frame(width: 38, alignment: .trailing)
+                        .font(.subheadline.monospacedDigit())
+                        .frame(width: 46, alignment: .trailing)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(season.name): \(TypeBars.number(weekly * 13)) tickets")
