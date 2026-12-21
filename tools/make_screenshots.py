@@ -88,7 +88,7 @@ def creative(name, size, safe, left, right, phone_w, tilt=0, text_cx=None, phone
     title, line, free = font(int(190 * k), b"Heavy"), font(int(84 * k), b"Medium"), font(int(72 * k), b"Semibold")
     icon_side = int(230 * k)
     lines = ["Street cleaning reminders and", "ticket alerts for New York City."]
-    block = icon_side + 70 * k + 2 * 112 * k + 40 * k + 80 * k
+    block = icon_side + 70 * k + 2 * 112 * k + 40 * k + 80 * k + 50 * k + 50 * k
     y = (h - block) / 2
     name_w = draw.textlength("Sweep NYC", font=title)
     cx = text_cx or w / 2      # centre of the words
@@ -100,6 +100,7 @@ def creative(name, size, safe, left, right, phone_w, tilt=0, text_cx=None, phone
     for text in lines:
         draw.text((cx, y), text, font=line, fill=SOFT, anchor="mt"); y += 112 * k
     draw.text((cx, y + 40 * k), "Free. No account. No data collected.", font=free, fill=WHITE, anchor="mt")
+    draw.text((cx, y + 40 * k + 80 * k + 50 * k), "Unofficial app. Not affiliated with the City of New York.", font=font(int(46 * k), b"Medium"), fill=SOFT, anchor="mt")
     flank = (w - safe[0]) / 2
     for shots, x0 in ((left, 0), (right, w - flank)):
         gap = (flank - len(shots) * phone_w) / (len(shots) + 1)
