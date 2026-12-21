@@ -77,24 +77,38 @@ def free_panel(name):
         y += 46
     canvas.save(os.path.join(OUT, name))
 
-def header(name):
-    w, h = 1920, 823
-    canvas = Image.new("RGB", (w, h), NAVY)
+def creative(name, size, safe, left, right, phone_w):
+    """A product page header or search result asset, at Apple's sizes. The icon, name and
+    lines sit inside a centred `safe` box, since the asset crops differently on every device;
+    the phones fill the flanks, which may be cropped."""
+    w, h = size
+    canvas = Image.new("RGB", size, NAVY)
     draw = ImageDraw.Draw(canvas)
-    icon = Image.open(ICON).convert("RGB").resize((150, 150), Image.LANCZOS)
-    canvas.paste(icon, (120, 170), rounded(icon, 34))
-    draw.text((300, 176), "Sweep NYC", font=font(112, b"Heavy"), fill=WHITE)
-    y = 380
-    for line in ["Street cleaning reminders and", "ticket alerts for New York City."]:
-        draw.text((120, y), line, font=font(58, b"Medium"), fill=SOFT); y += 76
-    draw.text((120, y + 34), "Free. No account. No data collected.", font=font(46, b"Semibold"), fill=WHITE)
-    for i, shot in enumerate(["parked.png", "map.png", "tickets.png"]):
-        screen = Image.open(os.path.join(RAW, shot)).convert("RGB")
-        screen = screen.resize((250, int(250 * screen.height / screen.width)), Image.LANCZOS)
-        x, top = 1060 + i * 280, 110 + (i % 2) * 70
-        bezel = Image.new("RGB", (screen.width + 12, screen.height + 12), (58, 70, 92))
-        canvas.paste(bezel, (x - 6, top - 6), rounded(bezel, 28))
-        canvas.paste(screen, (x, top), rounded(screen, 24))
+    k = safe[0] / 1646
+    title, line, free = font(int(190 * k), b"Heavy"), font(int(84 * k), b"Medium"), font(int(72 * k), b"Semibold")
+    icon_side = int(230 * k)
+    lines = ["Street cleaning reminders and", "ticket alerts for New York City."]
+    block = icon_side + 70 * k + 2 * 112 * k + 40 * k + 80 * k
+    y = (h - block) / 2
+    name_w = draw.textlength("Sweep NYC", font=title)
+    x = (w - (icon_side + 50 * k + name_w)) / 2
+    icon = Image.open(ICON).convert("RGB").resize((icon_side, icon_side), Image.LANCZOS)
+    canvas.paste(icon, (int(x), int(y)), rounded(icon, int(52 * k)))
+    draw.text((x + icon_side + 50 * k, y + icon_side / 2), "Sweep NYC", font=title, fill=WHITE, anchor="lm")
+    y += icon_side + 70 * k
+    for text in lines:
+        draw.text((w / 2, y), text, font=line, fill=SOFT, anchor="mt"); y += 112 * k
+    draw.text((w / 2, y + 40 * k), "Free. No account. No data collected.", font=free, fill=WHITE, anchor="mt")
+    flank = (w - safe[0]) / 2
+    for shots, x0 in ((left, 0), (right, w - flank)):
+        gap = (flank - len(shots) * phone_w) / (len(shots) + 1)
+        for n, shot in enumerate(shots):
+            screen = Image.open(os.path.join(RAW, shot)).convert("RGB")
+            screen = screen.resize((phone_w, int(phone_w * screen.height / screen.width)), Image.LANCZOS)
+            px, top = int(x0 + gap + n * (phone_w + gap)), (h - screen.height) // 2 + (70 if n % 2 else -70) * (len(shots) > 1)
+            bezel = Image.new("RGB", (screen.width + 24, screen.height + 24), (58, 70, 92))
+            canvas.paste(bezel, (px - 12, top - 12), rounded(bezel, 60))
+            canvas.paste(screen, (px, top), rounded(screen, 50))
     canvas.save(os.path.join(OUT, name))
 
 framed("1-move-your-car.png", "Know when to move", "No ticket, no problem", "parked.png")
@@ -102,4 +116,5 @@ free_panel("2-free-private.png")
 framed("3-block-history.png", "View ticket history", "By season and ticket type", "expanded.png")
 framed("4-schedule.png", "Holidays handled", "Reminders skip suspended days", "schedule.png")
 framed("5-reminders.png", "Choose your reminders", "The evening before and the morning of", "settings.png")
-header("header.png")
+creative("header-3840x1646.png", (3840, 1646), (1646, 661), ["parked.png", "map.png"], ["tickets.png", "schedule.png"], 470)
+creative("search-3840x2560.png", (3840, 2560), (2168, 1030), ["parked.png"], ["tickets.png"], 640)
