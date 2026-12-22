@@ -13,6 +13,11 @@ enum NYC {
 
     static let defaultCenter = CLLocationCoordinate2D(latitude: 40.7831, longitude: -73.9712)
 
+    /// Whether a coordinate is in or right next to the five boroughs: a box around the city limits.
+    static func contains(_ coordinate: CLLocationCoordinate2D) -> Bool {
+        (40.48...40.93).contains(coordinate.latitude) && (-74.27...(-73.68)).contains(coordinate.longitude)
+    }
+
     /// "2027-01-18" — the key used for suspension lookups.
     static func dayKey(_ date: Date) -> String {
         let p = calendar.dateComponents([.year, .month, .day], from: date)

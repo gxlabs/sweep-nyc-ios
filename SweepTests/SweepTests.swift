@@ -366,3 +366,15 @@ struct DataManifestTests {
         #expect(DataFiles.manifestURL?.host() == "www.gxlabs.co")
     }
 }
+
+struct CityBoundsTests {
+    @Test func boroughsAreInsideAndOtherCitiesAreNot() {
+        #expect(NYC.contains(NYC.defaultCenter))
+        #expect(NYC.contains(CLLocationCoordinate2D(latitude: 40.5120, longitude: -74.2490)))   // Tottenville, Staten Island
+        #expect(NYC.contains(CLLocationCoordinate2D(latitude: 40.9030, longitude: -73.8500)))   // Wakefield, the Bronx
+        #expect(NYC.contains(CLLocationCoordinate2D(latitude: 40.7400, longitude: -73.7100)))   // Glen Oaks, Queens
+        #expect(!NYC.contains(CLLocationCoordinate2D(latitude: 37.3349, longitude: -122.0090))) // Cupertino
+        #expect(!NYC.contains(CLLocationCoordinate2D(latitude: 39.9526, longitude: -75.1652)))  // Philadelphia
+        #expect(!NYC.contains(CLLocationCoordinate2D(latitude: 41.0534, longitude: -73.5387)))  // Stamford
+    }
+}

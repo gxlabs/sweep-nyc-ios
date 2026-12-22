@@ -11,6 +11,9 @@ struct ParkingView: View {
     @State private var busy = false
     @State private var errorMessage: String?
     @State private var confirmClear = false
+    /// The pin is outside New York City, and the alert saying so is showing.
+    @State private var outsideCity = false
+    @State private var outsideCityAlert = false
     /// Block sides near the pin, nearest first; nil until the first lookup finishes.
     @State private var preview: [CurbOption]?
     @State private var previewLoading = false
@@ -91,6 +94,11 @@ struct ParkingView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        .alert("Only available in New York City", isPresented: $outsideCityAlert) {
+            Button("Back to New York City") { focus(on: store.spot?.coordinate ?? NYC.defaultCenter) }
+        } message: {
+            Text("Sweep NYC covers street parking in the five boroughs only.")
+        }
         .sheet(item: $tappedBlock) { option in
             BlockDetailView(option: option)
                 .presentationDetents([.height(330)])
@@ -115,7 +123,8 @@ struct ParkingView: View {
                     // Not if the map has already been moved somewhere to look around.
                     let start = CLLocation(latitude: NYC.defaultCenter.latitude, longitude: NYC.defaultCenter.longitude)
                     let moved = center.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: start) > 30 } ?? false
-                    if store.spot == nil, !moved { focus(on: location.coordinate) }
+                    // Outside the city the map stays on New York.
+                    if store.spot == nil, !moved, NYC.contains(location.coordinate) { focus(on: location.coordinate) }
                     return
                 }
                 try? await Task.sleep(for: .seconds(1))
@@ -233,6 +242,10 @@ struct ParkingView: View {
         if ended {
             center = region.center
             lastRegion = region
+            // Say so once each time the pin leaves the city.
+            let outside = !NYC.contains(region.center)
+            if outside, !outsideCity { outsideCityAlert = true }
+            outsideCity = outside
             zoomedOut = region.span.latitudeDelta >= 0.016
             riskHidden = region.span.latitudeDelta >= RiskLayer.maxSpan
             updatePreview(at: region.center)
@@ -252,7 +265,13 @@ struct ParkingView: View {
 
     private func goToMyLocation() async {
         do {
-            focus(on: try await LocationProvider.shared.current().coordinate)
+            let here = try await LocationProvider.shared.current().coordinate
+            if NYC.contains(here) {
+                focus(on: here)
+            } else {
+                focus(on: store.spot?.coordinate ?? NYC.defaultCenter)
+                outsideCityAlert = true
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
