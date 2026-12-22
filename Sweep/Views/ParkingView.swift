@@ -14,6 +14,8 @@ struct ParkingView: View {
     /// The pin is outside New York City, and the alert saying so is showing.
     @State private var outsideCity = false
     @State private var outsideCityAlert = false
+    /// The map has shown the city at least once. Before that it reports wherever MapKit starts out.
+    @State private var seenCity = false
     /// Block sides near the pin, nearest first; nil until the first lookup finishes.
     @State private var preview: [CurbOption]?
     @State private var previewLoading = false
@@ -97,7 +99,7 @@ struct ParkingView: View {
         .alert("Only available in New York City", isPresented: $outsideCityAlert) {
             Button("Back to New York City") { focus(on: store.spot?.coordinate ?? NYC.defaultCenter) }
         } message: {
-            Text("Sweep NYC covers street parking in the five boroughs only.")
+            Text("Sweep NYC covers street parking in New York City only.")
         }
         .sheet(item: $tappedBlock) { option in
             BlockDetailView(option: option)
@@ -244,8 +246,9 @@ struct ParkingView: View {
             lastRegion = region
             // Say so once each time the pin leaves the city.
             let outside = !NYC.contains(region.center)
-            if outside, !outsideCity { outsideCityAlert = true }
+            if outside, !outsideCity, seenCity { outsideCityAlert = true }
             outsideCity = outside
+            if !outside { seenCity = true }
             zoomedOut = region.span.latitudeDelta >= 0.016
             riskHidden = region.span.latitudeDelta >= RiskLayer.maxSpan
             updatePreview(at: region.center)
