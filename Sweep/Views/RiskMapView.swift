@@ -107,6 +107,7 @@ struct RiskMapView: UIViewRepresentable {
             locate.layer.shadowOpacity = 0.2
             locate.layer.shadowRadius = 3
             locate.layer.shadowOffset = .zero
+            locate.accessibilityIdentifier = "locate"
             addSubview(locate)
         }
 

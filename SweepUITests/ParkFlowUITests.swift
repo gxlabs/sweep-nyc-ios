@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 /// Drives the real app against live city data: park, pick a side, see the reminder card.
@@ -16,6 +17,32 @@ final class ParkFlowUITests: XCTestCase {
             let button = springboard.buttons[label]
             if button.waitForExistence(timeout: 2) { button.tap(); return }
         }
+    }
+
+    /// A driver outside the city starts on New York; following their own location says the app is city-only.
+    func testOutsideTheCity() {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 14.5995, longitude: 120.9842))   // Manila
+        defer { XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 40.7831, longitude: -73.9712)) }
+        let app = XCUIApplication()
+        app.launchArguments = ["-sweep.state.v1", ""]
+        app.launch()
+        allowSystemAlert()
+
+        let park = app.buttons["Park here"]
+        XCTAssertTrue(park.waitForExistence(timeout: 15))
+        sleep(4)
+        let message = app.staticTexts["Only available in New York City"]
+        XCTAssertFalse(message.exists)
+        shot("outside-1-start")
+
+        app.descendants(matching: .any)["locate"].firstMatch.tap()
+        XCTAssertTrue(message.waitForExistence(timeout: 15))
+        XCTAssertFalse(park.exists)
+        shot("outside-2-message")
+
+        app.buttons["Back to New York City"].tap()
+        XCTAssertTrue(park.waitForExistence(timeout: 15))
+        XCTAssertFalse(message.exists)
     }
 
     func testParkPickSideAndSeeReminder() {

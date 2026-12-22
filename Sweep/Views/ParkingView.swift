@@ -11,9 +11,8 @@ struct ParkingView: View {
     @State private var busy = false
     @State private var errorMessage: String?
     @State private var confirmClear = false
-    /// The pin is outside New York City, and the alert saying so is showing.
+    /// The pin is outside New York City.
     @State private var outsideCity = false
-    @State private var outsideCityAlert = false
     /// The map has shown the city at least once. Before that it reports wherever MapKit starts out.
     @State private var seenCity = false
     /// Block sides near the pin, nearest first; nil until the first lookup finishes.
@@ -30,7 +29,7 @@ struct ParkingView: View {
     /// The block side the info panel is describing.
     private var cardOption: CurbOption? {
         if let spot = store.spot, !exploring { return spot.option }
-        return zoomedOut ? nil : preview?.first
+        return zoomedOut || showsOutsideCity ? nil : preview?.first
     }
     @State private var zoomedOut = false
     /// Zoomed out too far for the risk lines.
@@ -95,11 +94,6 @@ struct ParkingView: View {
             Button("OK") { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
-        }
-        .alert("Only available in New York City", isPresented: $outsideCityAlert) {
-            Button("Back to New York City") { focus(on: store.spot?.coordinate ?? NYC.defaultCenter) }
-        } message: {
-            Text("Sweep NYC covers street parking in New York City only.")
         }
         .sheet(item: $tappedBlock) { option in
             BlockDetailView(option: option)
@@ -196,10 +190,31 @@ struct ParkingView: View {
 
     // MARK: Card
 
+    /// The panel says the app is for New York City only, in place of a block's parking rules.
+    private var showsOutsideCity: Bool { outsideCity && seenCity && pinActive }
+
     @ViewBuilder
     private var card: some View {
         if let spot = store.spot, !exploring {
             SpotCard(spot: spot, schedule: { scheduleBlock = $0 }, clear: { confirmClear = true })
+        } else if showsOutsideCity {
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Only available in New York City")
+                        .font(.title3.weight(.semibold))
+                    Text("Sweep NYC covers street parking in New York City only.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button {
+                    focus(on: store.spot?.coordinate ?? NYC.defaultCenter)
+                } label: {
+                    Text(store.spot == nil ? "Back to New York City" : "Back to my car")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 PinPreview(options: preview, loading: previewLoading, zoomedOut: zoomedOut)
@@ -244,11 +259,8 @@ struct ParkingView: View {
         if ended {
             center = region.center
             lastRegion = region
-            // Say so once each time the pin leaves the city.
-            let outside = !NYC.contains(region.center)
-            if outside, !outsideCity, seenCity { outsideCityAlert = true }
-            outsideCity = outside
-            if !outside { seenCity = true }
+            outsideCity = !NYC.contains(region.center)
+            if !outsideCity { seenCity = true }
             zoomedOut = region.span.latitudeDelta >= 0.016
             riskHidden = region.span.latitudeDelta >= RiskLayer.maxSpan
             updatePreview(at: region.center)
@@ -268,13 +280,7 @@ struct ParkingView: View {
 
     private func goToMyLocation() async {
         do {
-            let here = try await LocationProvider.shared.current().coordinate
-            if NYC.contains(here) {
-                focus(on: here)
-            } else {
-                focus(on: store.spot?.coordinate ?? NYC.defaultCenter)
-                outsideCityAlert = true
-            }
+            focus(on: try await LocationProvider.shared.current().coordinate)
         } catch {
             errorMessage = error.localizedDescription
         }
