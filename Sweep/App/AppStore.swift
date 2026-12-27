@@ -113,6 +113,13 @@ final class AppStore {
         if let other = otherSide { await chooseSide(other) }
     }
 
+    /// The Switch Side button on the saved-spot notification.
+    func switchSideFromNotification() async {
+        await switchSide()
+        guard let side = saved.spot?.option else { return }
+        await Notifier.postParked(side, canSwitch: otherSide != nil)
+    }
+
     func clearSpot() async {
         saved.spot = nil
         await rescheduleReminders()

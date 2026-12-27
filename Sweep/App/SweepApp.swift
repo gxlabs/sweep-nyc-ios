@@ -8,10 +8,11 @@ struct SweepApp: App {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var store = AppStore.shared
-    private let notificationDelegate = ForegroundNotificationDelegate()
+    private let notificationDelegate = NotificationDelegate()
 
     init() {
         UNUserNotificationCenter.current().delegate = notificationDelegate
+        Notifier.registerCategories()
         // Load the ticket-risk lines off the main thread so the map has them ready.
         Task.detached(priority: .userInitiated) { _ = RiskLayer.shared }
     }

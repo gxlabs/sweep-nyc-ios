@@ -29,8 +29,17 @@ struct BlockRisk: Equatable {
     var p90Minutes: Int?
     /// Rate cut points for levels 1…4.
     var cuts: [Double]
+    /// The share of posted cleaning days that are held, holidays and suspensions taken out:
+    /// all year, then by season. Turns tickets per cleaning day into tickets per week.
+    var share: [Double] = [1, 1, 1, 1, 1]
 
     func rate(in season: Season) -> Double { seasonal[season.rawValue] }
+
+    /// Tickets per week on a block cleaned `daysPerWeek` days a week; `season` nil means all year.
+    func weekly(in season: Season? = nil, daysPerWeek: Int) -> Double {
+        let index = season.map { $0.rawValue + 1 } ?? 0
+        return (season.map(rate(in:)) ?? overall) * Double(max(daysPerWeek, 1)) * (share.count > index ? share[index] : 1)
+    }
 
     /// 0 (rarely ticketed) … 4 (heaviest quarter of ticketed blocks).
     func level(in season: Season) -> Int { Self.level(rate(in: season), cuts: cuts) }
@@ -106,6 +115,8 @@ final class RiskLayer {
     private static let cell = 1000.0   // feet
 
     private(set) var cuts: [Double] = [0.1, 0.4, 1, 2.5]
+    /// See `BlockRisk.share`. All ones for a data file that doesn't say.
+    private(set) var cleaningDayShare: [Double] = [1, 1, 1, 1, 1]
     private var records: [Record] = []
     private var grid: [Int64: [Int32]] = [:]
     private var byKey: [UInt64: [Int32]] = [:]
@@ -168,6 +179,11 @@ final class RiskLayer {
                 typeCuts.append(cutPoints)
                 typeColumns.append(column)
             }
+        }
+
+        rows("SELECT value FROM metadata WHERE key = 'cleaning_day_share'") { row in
+            let shares = text(row, 0).split(separator: ",").compactMap { Double($0) }
+            if shares.count == 5, shares.allSatisfy({ $0 > 0 && $0 <= 1 }) { cleaningDayShare = shares }
         }
 
         var nameIDs: [String: UInt16] = [:]
@@ -276,10 +292,11 @@ final class RiskLayer {
     /// Only street cleaning tickets are known by season: the other types are all-year figures.
     private func weeklyTotal(at index: Int, season: Season?) -> Double? {
         var total = 0.0, known = false
-        let rate = records[index].rates[season.map { $0.rawValue + 1 } ?? 0]
+        let column = season.map { $0.rawValue + 1 } ?? 0
+        let rate = records[index].rates[column]
         if rate != 0xFFFF {
             let days = faces[index].rules.first.map { rules[Int($0)].weekdays.count } ?? 1
-            total += Double(rate) / 100 * Double(max(days, 1))
+            total += Double(rate) / 100 * Double(max(days, 1)) * cleaningDayShare[column]
             known = true
         }
         for type in faces[index].types where type != 0xFFFF {
@@ -356,7 +373,7 @@ final class RiskLayer {
         return BlockRisk(
             overall: Double(r.rates[0]) / 100, seasonal: r.rates[1...4].map { Double($0) / 100 },
             medianMinutes: r.median == 255 ? nil : Int(r.median), p90Minutes: r.p90 == 255 ? nil : Int(r.p90),
-            cuts: cuts)
+            cuts: cuts, share: cleaningDayShare)
     }
 
     // MARK: Map layer

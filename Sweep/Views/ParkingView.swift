@@ -510,6 +510,12 @@ private struct RiskLine: View {
                     .minimumScaleFactor(0.8)
             }
             .accessibilityElement(children: .combine)
+        } else {
+            // The city's records have nothing for this block: say so, never "no tickets".
+            Text("No ticket data for this block")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
     }
 
@@ -528,7 +534,7 @@ private struct RiskLine: View {
         guard let risk = layer.risk(for: option) else { return nil }
         let rate = allYear ? risk.overall : risk.rate(in: .of(.now))
         let level = BlockRisk.level(rate, cuts: risk.cuts)
-        return (level, "\(BlockRisk.levelNames[level]) risk · \(BlockRisk.briefWeeklyText(rate, daysPerWeek: option.rule.weekdays.count))")
+        return (level, "\(BlockRisk.levelNames[level]) risk · \(BlockRisk.briefWeeklyText(risk.weekly(in: allYear ? nil : .of(.now), daysPerWeek: option.rule.weekdays.count), daysPerWeek: 1))")
     }
 }
 
@@ -589,16 +595,16 @@ private struct BlockMore: View {
             if shownKind == 0 {
                 if let risk = RiskLayer.shared.risk(for: option) {
                     SeasonBars(risk: risk, daysPerWeek: option.rule.weekdays.count, current: season, dark: colorScheme == .dark)
-                    Text(([BlockRisk.weeklyText(risk.overall, daysPerWeek: option.rule.weekdays.count).capitalizedFirst + " across the year."]
+                    Text(([BlockRisk.weeklyText(risk.weekly(daysPerWeek: option.rule.weekdays.count), daysPerWeek: 1).capitalizedFirst + " across the year."]
                           + [risk.timingText(for: option.rule)].compactMap { $0 }).joined(separator: " "))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("No ticket records matched this block.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    noData
                 }
+            } else if typeRows.allSatisfy({ $0.weekly == nil }) {
+                noData
             } else {
                 TypeBars(rows: typeRows, selected: shownKind == kindNames.count - 1 ? nil : shownKind, dark: colorScheme == .dark)
                 Text("All year. Only street cleaning tickets are split by season.")
@@ -608,10 +614,18 @@ private struct BlockMore: View {
         }
     }
 
+    /// Shown in place of the bars when the ticket records have nothing for this block.
+    private var noData: some View {
+        Text("No ticket data for this block. The city's ticket records couldn't be matched to it.")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     /// Tickets a week on this block side by kind, all year; nil where the city has no figure.
     private var typeRows: [(name: String, weekly: Double?)] {
         let layer = RiskLayer.shared
-        let cleaning = layer.risk(for: option).map { $0.overall * Double(max(option.rule.weekdays.count, 1)) }
+        let cleaning = layer.risk(for: option).map { $0.weekly(daysPerWeek: option.rule.weekdays.count) }
         let types = layer.typeRates(for: option) ?? Array(repeating: nil, count: layer.typeNames.count)
         return [("Street cleaning", cleaning)] + zip(layer.typeNames, types).map { ($0, $1) }
     }
@@ -680,7 +694,7 @@ private struct SeasonBars: View {
         VStack(alignment: .leading, spacing: 9) {
             ForEach(Season.allCases, id: \.rawValue) { season in
                 let rate = risk.rate(in: season)
-                let weekly = rate * Double(max(daysPerWeek, 1))
+                let weekly = risk.weekly(in: season, daysPerWeek: daysPerWeek)
                 HStack(spacing: 8) {
                     Text(season.name.capitalized + (season == current ? " (now)" : ""))
                         .font(.subheadline.weight(season == current ? .semibold : .regular))

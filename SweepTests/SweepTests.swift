@@ -270,6 +270,17 @@ struct RiskLayerTests {
         #expect(risk.timingText(for: CleaningRule(weekdays: [2], startMinute: 660, endMinute: 750))
             == "Half are written by 11:08 AM, most by 11:26 AM.")
     }
+
+    /// Tickets per week allow for the cleaning days lost to holidays and suspensions.
+    @Test func weeklyAllowsForSuspendedDays() {
+        var risk = BlockRisk(overall: 1, seasonal: [1.5, 1, 0.6, 1], medianMinutes: nil, p90Minutes: nil, cuts: [0.1, 0.4, 1, 2.5])
+        #expect(risk.weekly(daysPerWeek: 2) == 2)
+        risk.share = [0.8, 0.5, 0.9, 0.9, 0.9]
+        #expect(abs(risk.weekly(daysPerWeek: 2) - 1.6) < 1e-9)
+        #expect(abs(risk.weekly(in: .winter, daysPerWeek: 2) - 1.5) < 1e-9)
+        // The shipped data says what share of posted cleaning days were held.
+        #expect(RiskLayer.shared.cleaningDayShare.allSatisfy { $0 > 0.4 && $0 < 1 })
+    }
 }
 
 struct SideDetectionTests {

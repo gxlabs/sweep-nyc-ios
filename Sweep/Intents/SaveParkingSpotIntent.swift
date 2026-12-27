@@ -35,23 +35,26 @@ struct SaveParkingSpotIntent: AppIntent {
         }
 
         let store = AppStore.shared
+
+        // Out of town the automation still fires on every drive. The old spot is no longer true,
+        // but there is nothing worth a notification.
+        guard NYC.contains(coordinate) else {
+            await store.clearSpot()
+            return .result(dialog: "You're outside New York City, so your saved spot was cleared.")
+        }
+
         let spot = try await store.park(at: coordinate)
 
-        // No street cleaning block right by the car (out of town, a garage, a street without
+        // No street cleaning block right by the car (a garage, a street without
         // signs): there is nothing to remind about, and the old spot is no longer true.
         guard let side = spot.option else {
             await store.clearSpot()
-            await Notifier.post(
-                id: "check-side", title: "Parking spot cleared",
-                body: "No street cleaning where you parked. If that's wrong, open Sweep NYC and drop a pin on your car.")
             return .result(dialog: "No street cleaning where you parked, so your saved spot was cleared.")
         }
 
-        // Always say what was saved: GPS can land mid-road or on the wrong side, and one tap fixes it.
-        await Notifier.post(
-            id: "check-side",
-            title: "Parked on \(side.street), \(side.sideText.lowercased())",
-            body: "Street cleaning is \(side.rule.text). Wrong spot or side? Open Sweep NYC to change it.")
+        // Always say what was saved: GPS can land mid-road or on the wrong side, and the
+        // notification's Switch Side button fixes it without opening the app.
+        await Notifier.postParked(side, canSwitch: store.otherSide != nil)
         return .result(dialog: "Parked on \(side.street), \(side.sideText.lowercased()). Street cleaning is \(side.rule.text).")
     }
 }

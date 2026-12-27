@@ -139,6 +139,26 @@ def suspended_days():
                 days.add(d); d += timedelta(1)
     return days
 
+def quiet_days(tickets, suspended):
+    """Days the calendar calls cleaning days on which almost no tickets were written.
+
+    The calendar only lists planned holidays. Snow and other emergency suspensions show up in the
+    tickets themselves: a Monday to Saturday with under 15% of that weekday's usual count citywide.
+    The same test drops days at the end of the period that the city has not published yet.
+    """
+    daily = Counter(day for _, _, _, _, day, _ in tickets)
+    usual = defaultdict(list)
+    d = START
+    while d <= END:
+        if d not in suspended: usual[d.weekday()].append(daily[d])
+        d += timedelta(1)
+    median = {wd: sorted(v)[len(v) // 2] for wd, v in usual.items()}
+    quiet, d = set(), START
+    while d <= END:
+        if d not in suspended and d.weekday() < 6 and daily[d] < 0.15 * median[d.weekday()]: quiet.add(d)
+        d += timedelta(1)
+    return quiet
+
 def season(month):
     return 0 if month in (12, 1, 2) else 1 if month <= 5 else 2 if month <= 8 else 3
 
@@ -345,13 +365,23 @@ def main():
     correction = {b: (c[0] + c[1]) / c[0] for b, c in coded.items() if c[0]}
     print("uncoded-ticket correction:", {b: round(v, 3) for b, v in correction.items()})
 
-    # Cleaning days per (weekday, season) over the period, holidays removed.
+    # Cleaning days per (weekday, season) over the period, holidays and emergency suspensions removed.
     suspended = suspended_days()
-    sessions = Counter()
+    quiet = quiet_days(tickets, suspended)
+    print(f"{len(quiet)} days with no enforcement outside the holiday calendar:", " ".join(sorted(q.isoformat() for q in quiet)))
+    suspended |= quiet
+    sessions, season_days = Counter(), Counter()
     d = START
     while d <= END:
+        season_days[season(d.month)] += 1
         if d not in suspended: sessions[(d.weekday(), season(d.month))] += 1
         d += timedelta(1)
+    # The share of posted Monday to Friday cleaning days that really were cleaning days, overall and by
+    # season: the app multiplies by it to turn tickets per cleaning day into tickets per week.
+    held = [sum(sessions[(wd, s)] for wd in range(5)) for s in range(4)]
+    posted = [5 * season_days[s] / 7 for s in range(4)]
+    shares = [sum(held) / sum(posted)] + [h / p for h, p in zip(held, posted)]
+    print("share of posted cleaning days held (all year, winter, spring, summer, fall):", [round(v, 3) for v in shares])
 
     # Block sides grouped by block: borough + street + the pair of cross streets.
     blocks, by_street, truncated = defaultdict(list), defaultdict(lambda: defaultdict(set)), defaultdict(set)
@@ -361,7 +391,7 @@ def main():
         blocks[(boro, canon(on), pair)].append(face)
         for cross in pair: by_street[(boro, canon(on))][cross].add(pair)
         for name in (on, frm, to): truncated[(boro, canon(name[:20]))].add(canon(name))   # tickets cut names at 20 letters
-        face.update(count=[0.0] * 4, offsets=[], key=key,
+        face.update(count=[0.0] * 4, offsets=[], key=key, seen=False,
                     days=frozenset(d for rule in face["rules"] for d in rule[0]))
     lines = trace_lines(faces)
     street_faces = defaultdict(list)
@@ -423,6 +453,7 @@ def main():
         sides = cache[block]
         if not sides:
             unmatched += 1; continue
+        for face in sides: face["seen"] = True
         weekday = day.weekday()
         candidates = [f for f in sides if weekday in f["rule"][0]] or [f for f in sides if weekday in f["days"]]
         if not candidates: candidates = alongside(sides, weekday)
@@ -434,6 +465,7 @@ def main():
         matched += 1
         hits[boro] += 1
         for face in candidates:
+            face["seen"] = True
             face["count"][season(day.month)] += 1 / len(candidates)
             if minute is not None:
                 offset = (minute - face["rule"][1]) % 1440
@@ -461,7 +493,9 @@ def main():
                 sides = cache[block]
                 if not sides: continue
                 type_hit[(kind, boro)] += n
-                for face in sides: face["types"][kind] += n / len(sides)
+                for face in sides:
+                    face["types"][kind] += n / len(sides)
+                    face["seen"] = True
     weeks = ((END - START).days + 1) / 7
     for i, (name, _, _) in enumerate(TYPES):
         total, hit = sum(v for (k, _), v in type_total.items() if k == i), sum(v for (k, _), v in type_hit.items() if k == i)
@@ -479,7 +513,11 @@ def main():
         if line: drawn += 1
         else:
             x, y = face["points"][0]; line = (round(x), round(y), round(x), round(y))
-        if (boro, canon(on)) not in known_streets or not total_sessions:
+        # No figure where the street never appears in ticket records, or no ticket of any kind was ever
+        # placed on this block: that is far more often a block the records don't line up with than a
+        # block nobody tickets, so the app says "no data" instead of zero.
+        face["known"] = (boro, canon(on)) in known_streets and face["seen"]
+        if not face["known"] or not total_sessions:
             rates = [UNKNOWN] * 5
         else:
             k = correction.get(boro, 1.0)
@@ -504,7 +542,7 @@ def main():
     print(f"{len(records):,} records, {drawn:,} with a curb line, {len(overall_rates):,} with a rate, "
           f"{sum(1 for r in overall_rates if r < 0.02):,} with almost none")
 
-    write_geopackage(faces, known_streets, weeks, cuts)
+    write_geopackage(faces, known_streets, weeks, cuts, shares)
 
 # EPSG:2263, the State Plane feet the city publishes sign positions in.
 WKT_2263 = ('PROJCS["NAD83 / New York Long Island (ftUS)",GEOGCS["NAD83",DATUM["North_American_Datum_1983",'
@@ -515,15 +553,17 @@ WKT_2263 = ('PROJCS["NAD83 / New York Long Island (ftUS)",GEOGCS["NAD83",DATUM["
             'PARAMETER["false_northing",0],UNIT["US survey foot",0.304800609601219],AUTHORITY["EPSG","2263"]]')
 DAY_CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
 
-def write_geopackage(faces, known_streets, weeks, cuts):
+def write_geopackage(faces, known_streets, weeks, cuts, shares):
     """sweep.gpkg: everything the app knows about each block side, as an OGC GeoPackage.
 
     A GeoPackage is a SQLite file, so the phone reads it natively and desktop GIS tools open it.
       block_sides     one curb line per block side (EPSG:2263) with its names and ticket rates
       cleaning_rules  the street cleaning windows posted on each block side, most common first
       layers          the ticket layers the map can show: which column, its title, unit and colour cut points
-      metadata        data version and the period the tickets cover
-    Rates are NULL where the street never appears in ticket records.
+      metadata        data version, the period the tickets cover, and cleaning_day_share: the share of
+                      posted cleaning days that were held (all year, winter, spring, summer, fall)
+    Rates are NULL where there is no data: the street never appears in ticket records, or no ticket
+    of any kind could be placed on the block.
     """
     import sqlite3, json
     if os.path.exists(GPKG_OUT): os.remove(GPKG_OUT)
@@ -568,7 +608,7 @@ def write_geopackage(faces, known_streets, weeks, cuts):
         xs += [x1, x2]; ys += [y1, y2]
         # GeoPackage geometry: "GP" header (little-endian, no envelope, srs 2263) + WKB LineString.
         geom = b"GP" + struct.pack("<BBi", 0, 1, 2263) + struct.pack("<BII4d", 1, 2, 2, x1, y1, x2, y2)
-        known = (boro, canon(on)) in known_streets
+        known = face["known"]
         others = []
         for i in range(len(TYPES)):
             # No scaling up: the tickets that didn't land here are mostly on blocks with no street cleaning.
@@ -587,7 +627,8 @@ def write_geopackage(faces, known_streets, weeks, cuts):
     db.execute("INSERT INTO layers VALUES ('cleaning', 0, 'Street cleaning', 'cleaning', 'tickets per cleaning day', 1, ?)", (text(cuts),))
     for i, (title, _, column) in enumerate(TYPES, 1):
         db.execute("INSERT INTO layers VALUES (?,?,?,?,?,0,?)", (column, i, title, column, "tickets per week", text([0.1, 0.3, 0.8, 2.0])))
-    db.executemany("INSERT INTO metadata VALUES (?,?)", [("version", str(version)), ("period", "July 2025 to November 2026")])
+    db.executemany("INSERT INTO metadata VALUES (?,?)", [("version", str(version)), ("period", "July 2025 to November 2026"),
+                                                          ("cleaning_day_share", ",".join(f"{v:.3f}" for v in shares))])
     db.execute("INSERT INTO gpkg_contents (table_name, data_type, identifier, description, min_x, min_y, max_x, max_y, srs_id) "
                "VALUES ('block_sides', 'features', 'block_sides', 'NYC block sides with street cleaning rules and ticket rates', ?,?,?,?, 2263)",
                (min(xs), min(ys), max(xs), max(ys)))

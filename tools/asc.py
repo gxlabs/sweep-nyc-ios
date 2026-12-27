@@ -5,16 +5,14 @@ price, review contact and screenshots. Does not submit anything for review.
     python tools/asc.py [--screenshots] [--build <number>]
     python tools/asc.py --only-screenshots      # screenshots and nothing else
 
-Needs PyJWT and httpx, and the API key in ~/.appstoreconnect (ids from ASC_KEY_ID / ASC_ISSUER_ID).
+Run with tools/.venv/bin/python. Credentials come from .asc.env: see asc_auth.py and CLAUDE.md.
 """
-import hashlib, json, os, sys, time
+import hashlib, sys
 from pathlib import Path
-import httpx, jwt
+import httpx
 
-KEY_ID, ISSUER_ID = os.environ["ASC_KEY_ID"], os.environ["ASC_ISSUER_ID"]
-KEY = (Path.home() / ".appstoreconnect" / f"AuthKey_{KEY_ID}.p8").read_text()
-API = "https://api.appstoreconnect.apple.com"
-BUNDLE_ID = "co.gxlabs.sweep-nyc"
+from asc_auth import API, BUNDLE_ID, token
+
 SHOTS = Path(__file__).resolve().parent.parent / "appstore"
 SITE = "https://www.gxlabs.co/sweep-nyc"
 
@@ -60,10 +58,6 @@ The app is not affiliated with the City of New York, and says so in Settings > A
 assert len(KEYWORDS) <= 100 and len(PROMO) <= 170 and len(DESCRIPTION) <= 4000, (len(KEYWORDS), len(PROMO))
 
 client = httpx.Client(timeout=300)
-
-def token():
-    now = int(time.time())
-    return jwt.encode({"iss": ISSUER_ID, "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1"}, KEY, algorithm="ES256", headers={"kid": KEY_ID})
 
 def call(method, path, ok=(), **kw):
     url = path if path.startswith("http") else API + path

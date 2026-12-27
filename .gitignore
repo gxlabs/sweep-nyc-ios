@@ -5,3 +5,5 @@ xcuserdata/
 Sweep/Info.plist
 build/
 tools/data/
+.asc.env
+tools/.venv/
