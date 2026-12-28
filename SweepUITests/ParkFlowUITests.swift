@@ -19,6 +19,26 @@ final class ParkFlowUITests: XCTestCase {
         }
     }
 
+    /// The App Store screenshot of the zoomed-out map: ticket risk by area.
+    func testZoomedOutScreenshot() {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 40.7831, longitude: -73.9712))
+        let app = XCUIApplication()
+        app.launchArguments = ["-sweep.state.v1", ""]
+        app.launch()
+        allowSystemAlert()
+        let map = app.maps.firstMatch
+        XCTAssertTrue(map.waitForExistence(timeout: 15))
+        sleep(4)
+        map.pinch(withScale: 0.3, velocity: -1)
+        sleep(2)
+        map.pinch(withScale: 0.45, velocity: -1)
+        sleep(2)
+        map.pinch(withScale: 0.6, velocity: -1)
+        XCTAssertTrue(app.staticTexts["Average by area. Zoom in for blocks."].waitForExistence(timeout: 10))
+        sleep(5)
+        shot("zoomed-out")
+    }
+
     /// A driver outside the city starts on New York; following their own location says the app is city-only.
     func testOutsideTheCity() {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 14.5995, longitude: 120.9842))   // Manila
