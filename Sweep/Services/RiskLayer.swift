@@ -404,6 +404,62 @@ final class RiskLayer {
         return byLevel.map { MKMultiPolyline($0) }
     }
 
+    // MARK: Area layer (prototype)
+
+    /// Zoomed out past this (degrees of latitude), the block lines give way to areas.
+    static let areaSpan: Double = 0.045
+
+    /// Hexagon size in feet (centre to corner) for a map this tall, or nil while blocks are shown.
+    static func areaRadius(span: Double) -> Double? {
+        span < areaSpan ? nil : 900
+    }
+
+    /// The city as hexagons coloured by the average ticket rate of the block sides inside each:
+    /// one overlay per risk level. Hexagons with fewer than six block sides with data are left out.
+    func areaOverlays(kind: Int, season: Season?, radius: Double) -> [MKMultiPolygon] {
+        struct Hex: Hashable { var q: Int, r: Int }
+        var sums: [Hex: (total: Double, count: Int)] = [:]
+        let root3 = 3.0.squareRoot()
+        for index in records.indices {
+            let record = records[index]
+            guard record.x1 != record.x2 || record.y1 != record.y2 else { continue }
+            let value: Double
+            if kind == 0 {
+                let rate = record.rates[season.map { $0.rawValue + 1 } ?? 0]
+                guard rate != 0xFFFF else { continue }
+                value = Double(rate) / 100
+            } else if kind == allKind {
+                guard let weekly = weeklyTotal(at: index, season: season) else { continue }
+                value = weekly
+            } else {
+                guard kind - 1 < faces[index].types.count, faces[index].types[kind - 1] != 0xFFFF else { continue }
+                value = Double(faces[index].types[kind - 1]) / 100
+            }
+            // Pointy-top hexagons in axial coordinates, rounded through cube coordinates.
+            let x = (Double(record.x1) + Double(record.x2)) / 2, y = (Double(record.y1) + Double(record.y2)) / 2
+            let fq = (root3 / 3 * x - y / 3) / radius, fr = (2.0 / 3 * y) / radius
+            var q = fq.rounded(), r = fr.rounded()
+            let z = (-fq - fr).rounded()
+            let dq = abs(q - fq), dr = abs(r - fr), dz = abs(z + fq + fr)
+            if dq > dr, dq > dz { q = -r - z } else if dr > dz { r = -q - z }
+            let hex = Hex(q: Int(q), r: Int(r))
+            let sum = sums[hex] ?? (0, 0)
+            sums[hex] = (sum.total + value, sum.count + 1)
+        }
+        let cutPoints = kind == 0 ? cuts : kind == allKind ? Self.allCuts : kind - 1 < typeCuts.count ? typeCuts[kind - 1] : cuts
+        var byLevel = [[MKPolygon]](repeating: [], count: 5)
+        for (hex, sum) in sums where sum.count >= 6 {
+            let cx = radius * root3 * (Double(hex.q) + Double(hex.r) / 2), cy = radius * 1.5 * Double(hex.r)
+            let corners = (0..<6).map { corner -> CLLocationCoordinate2D in
+                let angle = (30 + 60 * Double(corner)) * .pi / 180
+                return StatePlane.inverse(x: cx + radius * cos(angle), y: cy + radius * sin(angle))
+            }
+            let level = BlockRisk.level(sum.total / Double(sum.count), cuts: cutPoints)
+            byLevel[min(level, 4)].append(MKPolygon(coordinates: corners, count: 6))
+        }
+        return byLevel.map { MKMultiPolygon($0) }
+    }
+
     /// Widest map (degrees of latitude, about 4 miles) that still shows the lines.
     static let maxSpan: Double = 0.24
 

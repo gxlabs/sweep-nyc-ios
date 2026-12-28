@@ -119,6 +119,30 @@ def canon(name):
         if pattern.match(text): text = replacement; break
     return text.replace(" ", "")
 
+STREET_TYPES = {"ST", "AVE", "BLVD", "PL", "RD", "DR", "PKWY", "LN", "CT", "TER", "SQ", "EXPY", "HWY", "TPKE", "PLZ",
+                "CRES", "CIR", "N", "S", "E", "W"}
+SPELLINGS = {"B": "BEACH", "BCH": "BEACH", "HUTCH": "HUTCHINSON", "BKLYN": "BROOKLYN", "QNS": "QUEENS", "BX": "BRONX",
+             "MCGUINESS": "MCGUINNESS", "PWAY": "PKWY", "BL": "BLVD", "RDG": "RIDGE", "CIRCLE": "CIR", "FREEWAY": "FWY",
+             "RAPELYEA": "RAPELYE", "DAHLGREEN": "DAHLGREN", "RENAISANCE": "RENAISSANCE", "SERV": "SR", "DRV": "DR"}
+# Whole names the two files give differently, after everything else is stripped.
+CORE_ALIASES = {"NY": "NEWYORK", "FRANKLINDROOSEVELT": "FDR", "OCEANPROMENADE": "BOARDWALK", "OCEANWAY": "BOARDWALK",
+                "INTERBORO": "JACKIEROBINSON", "GWASHINGTONBR": "GEORGEWASHINGTONBR"}
+
+def core(name):
+    """A looser street key than `canon`, for when that finds nothing: no compass point in front, no
+    street type or compass point behind, a few known spellings. "26 STREET" and "EAST 26 ST" both give "26"."""
+    tokens = re.sub(r"[^A-Z0-9 ]", " ", (name or "").upper()).split()
+    out = []
+    for t in tokens:
+        m = ORDINAL_RE.match(t)
+        t = m.group(1) if m else ABBREV.get(t, t)
+        out.append(SPELLINGS.get(t, t))
+    if out == ["BQE"]: out = ["BROOKLYN", "QUEENS"]
+    while len(out) > 1 and out[0] in ("N", "S", "E", "W"): out.pop(0)
+    out = [t for t in out if t != "SR"] or out             # "… SR": a service road, filed under the road's name
+    while len(out) > 1 and out[-1] in STREET_TYPES: out.pop()
+    return CORE_ALIASES.get("".join(out), "".join(out))
+
 BOROUGH = {"MANHATTAN": "M", "BRONX": "X", "BROOKLYN": "K", "QUEENS": "Q", "STATEN ISLAND": "R",
            "NY": "M", "MN": "M", "BX": "X", "K": "K", "KINGS": "K", "BK": "K", "Q": "Q", "QNS": "Q", "QN": "Q",
            "R": "R", "RICH": "R", "ST": "R"}
@@ -202,6 +226,51 @@ def load_faces():
     for face in faces.values():
         face["rule"] = face["rules"].most_common(1)[0][0]
     return faces
+
+def state_plane(lon, lat):
+    """Longitude/latitude → EPSG:2263 feet (Lambert conformal conic, as Sweep/Services/StatePlane.swift)."""
+    a, f = 6378137.0, 1 / 298.257222101
+    e = math.sqrt(2 * f - f * f)
+    m = lambda phi: math.cos(phi) / math.sqrt(1 - e * e * math.sin(phi) ** 2)
+    t = lambda phi: math.tan(math.pi / 4 - phi / 2) / ((1 - e * math.sin(phi)) / (1 + e * math.sin(phi))) ** (e / 2)
+    lat0, lon0, lat1, lat2 = (math.radians(v) for v in (40 + 10 / 60, -74, 41 + 2 / 60, 40 + 40 / 60))
+    n = (math.log(m(lat1)) - math.log(m(lat2))) / (math.log(t(lat1)) - math.log(t(lat2)))
+    big_f = m(lat1) / (n * t(lat1) ** n)
+    rho, rho0 = a * big_f * t(math.radians(lat)) ** n, a * big_f * t(lat0) ** n
+    theta = n * (math.radians(lon) - lon0)
+    return (300000 + rho * math.sin(theta)) * 3937 / 1200, (rho0 - rho * math.cos(theta)) * 3937 / 1200
+
+_centerline = None
+
+def centerline():
+    """The city's street centerlines as a graph: for each (borough, street) the nodes it passes
+    through, and for each node the streets that meet there. Empty when the file isn't downloaded."""
+    global _centerline
+    if _centerline is None:
+        ends, meets = defaultdict(set), defaultdict(set)
+        # "adj": for each street name, each node's neighbours along it. "cores": loose name → the streets with it.
+        ends["adj"], ends["cores"] = defaultdict(lambda: defaultdict(set)), defaultdict(set)
+        path = os.path.join(DATA, "centerline.csv")
+        if os.path.exists(path):
+            csv.field_size_limit(10 ** 8)
+            with open(path, newline="", encoding="utf-8") as f:
+                for row in csv.DictReader(f):
+                    boro = "MXKQR"[int(row["boroughcode"]) - 1] if row["boroughcode"] in "12345" and row["boroughcode"] else None
+                    numbers = re.findall(r"-?\d+\.\d+", row["the_geom"])
+                    if not boro or len(numbers) < 4: continue
+                    street = (boro, canon(row["full_street_name"]))
+                    pair = []
+                    for lon, lat in ((numbers[0], numbers[1]), (numbers[-2], numbers[-1])):
+                        x, y = state_plane(float(lon), float(lat))
+                        node = (boro, round(x / 3), round(y / 3))       # ends that meet share a node
+                        ends[street].add(node); meets[node].add(street[1])
+                        ends[street, "xy", node] = (x, y)
+                        ends["xy", node] = (x, y)
+                        pair.append(node)
+                    ends["adj"][street][pair[0]].add(pair[1]); ends["adj"][street][pair[1]].add(pair[0])
+                    ends["cores"][boro, core(row["full_street_name"])].add(street)
+        _centerline = (ends, meets)
+    return _centerline
 
 def curb_line(points):
     """Straight line fitted through a block side's signs → (x1, y1, x2, y2) or None."""
@@ -326,6 +395,110 @@ def trace_lines(faces):
                 if reach(x, y, a) <= limit and reach(x, y, b) <= limit: found.append((x, y))
         return found
 
+    def from_the_centerline(key):
+        """The block between the two corners the city's centerline file gives it, moved to its curb.
+
+        A corner is a node both streets pass through. Failing that, a node of this street within
+        150 feet of the cross street (offset junctions, divided roads), then the same with the
+        borough ignored (streets on a borough line are filed under either side).
+        """
+        boro, on, frm, to, side = key
+        ends, meets = centerline()
+        def nodes(name, any_borough):
+            return [(node, ends[(b, name), "xy", node]) for b in ("MXKQR" if any_borough else boro)
+                    for node in ends.get((b, name), ())]
+        def corner(cross, loose, any_borough):
+            own, name = nodes(canon(on), any_borough), canon(cross)
+            if name == "DEADEND":                           # where the street stops and meets nothing else
+                adj = ends["adj"]
+                return [xy for node, xy in own if len(meets[node]) == 1
+                        and sum(len(adj[b, canon(on)].get(node, ())) for b in "MXKQR") == 1]
+            if not loose: return [xy for node, xy in own if name in meets[node]]
+            theirs = [xy for _, xy in nodes(name, any_borough)]
+            return [xy for _, xy in own if any(abs(xy[0] - q[0]) <= 150 and abs(xy[1] - q[1]) <= 150 for q in theirs)]
+        for loose, any_borough in ((False, False), (True, False), (True, True)):
+            best, best_d = None, 4000
+            for a in corner(frm, loose, any_borough):
+                for b in corner(to, loose, any_borough):
+                    d = math.hypot(a[0] - b[0], a[1] - b[1])
+                    if 120 <= d < best_d: best, best_d = (a, b), d
+            if not best: continue
+            (ax, ay), (bx, by) = best
+            ux, uy = (bx - ax) / best_d, (by - ay) / best_d
+            return shifted((round(ax + 30 * ux), round(ay + 30 * uy), round(bx - 30 * ux), round(by - 30 * uy)), side, 17)
+        return from_loose_names(key)
+
+    def loose_corners(boro, on, cross, radius):
+        """Nodes of the street `on` nearest the street `cross`, with both names matched loosely
+        (`core`): the sign records and the centerline file often spell a street differently."""
+        ends, meets = centerline()
+        own = [node for street in ends["cores"].get((boro, core(on)), ()) for node in ends[street]]
+        theirs = [ends["xy", node] for b in "MXKQR" for street in ends["cores"].get((b, core(cross)), ())
+                  for node in ends[street]]
+        gaps = []
+        for node in own:
+            x, y = ends["xy", node]
+            gap = min((math.hypot(x - q[0], y - q[1]) for q in theirs if abs(x - q[0]) <= radius and abs(y - q[1]) <= radius),
+                      default=None)
+            if gap is not None and gap <= radius: gaps.append((gap, node))
+        if not gaps: return []
+        closest = min(gaps)[0]
+        return [node for gap, node in gaps if gap <= closest + 30]     # the junction itself, not its neighbours
+
+    def from_loose_names(key):
+        """As from_the_centerline, with names matched loosely and junctions up to 600 feet out of line."""
+        boro, on, frm, to, side = key
+        ends, _ = centerline()
+        for radius in (150, 600):
+            best, best_d = None, 4000
+            for a in loose_corners(boro, on, frm, radius):
+                for b in loose_corners(boro, on, to, radius):
+                    (ax, ay), (bx, by) = ends["xy", a], ends["xy", b]
+                    d = math.hypot(ax - bx, ay - by)
+                    if 120 <= d < best_d: best, best_d = ((ax, ay), (bx, by)), d
+            if not best: continue
+            (ax, ay), (bx, by) = best
+            ux, uy = (bx - ax) / best_d, (by - ay) / best_d
+            return shifted((round(ax + 30 * ux), round(ay + 30 * uy), round(bx - 30 * ux), round(by - 30 * uy)), side, 17)
+        return None
+
+    def from_one_corner(key):
+        """For a side with only one cross street the centerline file knows ("No Name Street", a boardwalk,
+        a ramp): the stretch of the street running from that corner to the next junction, in whichever
+        direction no other block on this side of the street already occupies. None unless exactly one fits."""
+        boro, on, frm, to, side = key
+        if side not in opposite: return None
+        ends, meets = centerline()
+        found = [loose_corners(boro, on, cross, 150) for cross in (frm, to)]
+        if bool(found[0]) == bool(found[1]): return None
+        taken = [lines[k] for k in same_side.get((boro, on, side), ()) if lines.get(k)]
+        streets = ends["cores"].get((boro, core(on)), ())
+        # The unnamed end is often a dead end or the water: then the stretch that stops dead is the one.
+        other = canon(to if found[0] else frm)
+        stops = other in ("DEADEND", "BOARDWALK", "EASTRIVER", "HUDSONRIVER", "HARLEMRIVER", "OCEANPROMENADE", "BULKHEAD")
+        candidates, dead_ends = [], []
+        for start in found[0] or found[1]:
+            for street in streets:
+                for step in ends["adj"][street].get(start, ()):
+                    before, node, length = start, step, 0.0
+                    while True:
+                        (ax, ay), (bx, by) = ends["xy", before], ends["xy", node]
+                        length += math.hypot(ax - bx, ay - by)
+                        onward = [n for n in ends["adj"][street].get(node, ()) if n != before]
+                        if len(meets[node]) > 1 or len(onward) != 1 or length > 3000: break
+                        before, node = node, onward[0]
+                    (ax, ay), (bx, by) = ends["xy", start], ends["xy", node]
+                    d = math.hypot(ax - bx, ay - by)
+                    if not 120 <= d <= 3000: continue
+                    line = (ax, ay, bx, by)
+                    if any(reach((t[0] + t[2]) / 2, (t[1] + t[3]) / 2, line) <= 100 for t in taken): continue
+                    ux, uy = (bx - ax) / d, (by - ay) / d
+                    candidates.append(shifted((round(ax + 30 * ux), round(ay + 30 * uy),
+                                               round(bx - 30 * ux), round(by - 30 * uy)), side, 17))
+                    if not onward and len(meets[node]) == 1: dead_ends.append(candidates[-1])
+        if stops and len(dead_ends) == 1: return dead_ends[0]
+        return candidates[0] if len(candidates) == 1 else None
+
     def from_the_grid(key):
         """A curb line for a block side with no positioned sign at all.
 
@@ -336,6 +509,8 @@ def trace_lines(faces):
         if side not in opposite: return None
         for other in ((boro, on, frm, to, opposite[side]), (boro, on, to, frm, opposite[side])):
             if other in fitted: return shifted(lines[other], side, 34)
+        line = from_the_centerline(key)
+        if line: return line
         # This side's own curb first, then the opposite curb moved across, then whatever there is.
         # Fitted lines are extended up to 500 feet to reach a corner, and 1,000 only if that finds nothing:
         # tried on sides whose position is known, the first lands a median 27 feet off, the second 37.
@@ -356,10 +531,26 @@ def trace_lines(faces):
             return shifted(line, side, move) if move else line
         return None
 
+    # Block sides nothing above can place, located by hand: the block's two ends along the street's
+    # centerline, in State Plane feet (tools/curb_overrides.csv). Moved to the curb like the rest.
+    by_hand = {}
+    overrides = os.path.join(HERE, "curb_overrides.csv")
+    if os.path.exists(overrides):
+        with open(overrides, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                key = (row["borough"], row["on_street"], row["from_street"], row["to_street"], row["side"])
+                ax, ay, bx, by = (float(row[c]) for c in ("x1", "y1", "x2", "y2"))
+                d = math.hypot(bx - ax, by - ay)
+                ux, uy = (bx - ax) / d, (by - ay) / d
+                pull = min(30, d / 4)
+                by_hand[key] = shifted((round(ax + pull * ux), round(ay + pull * uy),
+                                        round(bx - pull * ux), round(by - pull * uy)), row["side"], 17)
+    same_side = defaultdict(list)                       # (borough, street, side) → block sides
+    for key in faces: same_side[(key[0], key[1], key[4])].append(key)
     filled = placed = 0
     for key, face in faces.items():
         if lines[key] or face["points"]: continue
-        lines[key] = from_the_grid(key)
+        lines[key] = by_hand.get(key) or from_the_grid(key)
         if lines[key]: placed += 1
     for key, face in faces.items():
         if lines[key] or not face["points"]: continue
@@ -385,6 +576,11 @@ def trace_lines(faces):
         if t2 - t1 < 40: t1, t2 = -100, 100
         lines[key] = across_the_street(key, (round(px + t1 * dx), round(py + t1 * dy), round(px + t2 * dx), round(py + t2 * dy)))
         filled += 1
+    # Last, once every other side is in place: sides with a single known corner.
+    for key, face in faces.items():
+        if lines[key] or face["points"]: continue
+        lines[key] = from_one_corner(key)
+        if lines[key]: placed += 1
     print(f"curb lines: {sum(1 for l in lines.values() if l) - filled - placed:,} fitted from signs, {filled:,} traced from the street grid, "
           f"{placed:,} with no positioned sign placed from the streets around them, "
           f"{sum(1 for l in lines.values() if not l):,} left out")

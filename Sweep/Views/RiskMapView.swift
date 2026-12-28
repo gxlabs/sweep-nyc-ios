@@ -49,6 +49,14 @@ struct RiskMapView: UIViewRepresentable {
         doubleTap.delegate = context.coordinator
         map.addGestureRecognizer(doubleTap)
         tap.require(toFail: doubleTap)
+        // Tap, then touch and hold to zoom with one finger: the first tap must not open a block either.
+        // Only watched, never recognised, so MapKit's own zoom gesture is left alone.
+        let touches = TouchTracker(target: nil, action: nil)
+        touches.cancelsTouchesInView = false
+        touches.delaysTouchesEnded = false
+        touches.delegate = context.coordinator
+        map.addGestureRecognizer(touches)
+        context.coordinator.touches = touches
         context.coordinator.container = container
         container.onFirstLayout = { [weak coordinator = context.coordinator] in coordinator?.firstLayout() }
         container.onPinMoved = { [weak coordinator = context.coordinator] in coordinator?.pinMoved() }
@@ -142,9 +150,25 @@ struct RiskMapView: UIViewRepresentable {
         }
     }
 
+    /// Counts the fingers on the map without ever recognising anything itself.
+    final class TouchTracker: UIGestureRecognizer {
+        private(set) var active = 0
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { active += touches.count }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches.count) }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches.count) }
+        override func reset() { active = 0 }
+
+        private func lifted(_ count: Int) {
+            active = max(0, active - count)
+            if active == 0 { state = .failed }
+        }
+    }
+
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: RiskMapView
         weak var container: MapContainer?
+        weak var touches: TouchTracker?
         var lastFocus: MapFocus?
         private var pendingFocus: CLLocationCoordinate2D?
         /// The coordinate last reported as being under the pin.
@@ -162,6 +186,11 @@ struct RiskMapView: UIViewRepresentable {
         private var riskLevels: [ObjectIdentifier: Int] = [:]
         private var widthScale: CGFloat = 1
         private var linesHidden = false
+        /// Prototype: hexagon areas shown in place of the lines when zoomed out.
+        private struct AreaKey: Equatable { var risk: RiskKey; var radius: Double }
+        private var areaKey: AreaKey?
+        private var areaOverlays: [MKMultiPolygon] = []
+        private var areaLevels: [ObjectIdentifier: Int] = [:]
 
         init(_ parent: RiskMapView) { self.parent = parent }
 
@@ -290,6 +319,7 @@ struct RiskMapView: UIViewRepresentable {
             let key = RiskKey(show: parent.showRisk, kind: parent.kind, season: parent.allYear ? -1 : Season.of(.now).rawValue, dark: parent.dark)
             guard key != riskKey else { return }
             riskKey = key
+            syncAreas()
             map.removeOverlays(riskOverlays)
             riskOverlays = []
             riskLevels = [:]
@@ -311,12 +341,38 @@ struct RiskMapView: UIViewRepresentable {
             }
         }
 
-        /// Thinner lines when zoomed out; none at all past the layer's widest zoom.
+        /// The hexagon areas for the current zoom: none while the block lines are shown.
+        private func syncAreas() {
+            guard let map, let risk = riskKey else { return }
+            let radius = risk.show ? RiskLayer.areaRadius(span: map.region.span.latitudeDelta) : nil
+            let key = radius.map { AreaKey(risk: risk, radius: $0) }
+            guard key != areaKey else { return }
+            areaKey = key
+            map.removeOverlays(areaOverlays)
+            areaOverlays = []
+            areaLevels = [:]
+            guard let key else { return }
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let overlays = RiskLayer.shared.areaOverlays(
+                    kind: key.risk.kind, season: Season(rawValue: key.risk.season), radius: key.radius)
+                DispatchQueue.main.async {
+                    guard let self, self.areaKey == key, let map = self.map else { return }
+                    self.areaOverlays = overlays
+                    for (level, overlay) in overlays.enumerated() {
+                        self.areaLevels[ObjectIdentifier(overlay)] = level
+                        map.insertOverlay(overlay, at: 0, level: .aboveRoads)
+                    }
+                }
+            }
+        }
+
+        /// Thinner lines when zoomed out; none at all once the areas take over.
         private func styleLines() {
             guard let map else { return }
+            syncAreas()
             let span = map.region.span.latitudeDelta
             let scale: CGFloat = span < 0.016 ? 1 : span < 0.032 ? 0.7 : span < 0.07 ? 0.5 : span < 0.13 ? 0.35 : 0.25
-            let hidden = span >= RiskLayer.maxSpan
+            let hidden = span >= RiskLayer.areaSpan
             widthScale = scale
             linesHidden = hidden
             for overlay in riskOverlays {
@@ -342,6 +398,14 @@ struct RiskMapView: UIViewRepresentable {
                 renderer.alpha = linesHidden ? 0 : 1
                 return renderer
             }
+            if let areas = overlay as? MKMultiPolygon {
+                let color = UIColor(RiskLayer.color(level: areaLevels[ObjectIdentifier(areas)] ?? 0, dark: parent.dark))
+                let renderer = MKMultiPolygonRenderer(multiPolygon: areas)
+                renderer.fillColor = color.withAlphaComponent(0.6)
+                renderer.strokeColor = color.withAlphaComponent(0.9)
+                renderer.lineWidth = 0.5
+                return renderer
+            }
             if let line = overlay as? MKPolyline {
                 let renderer = MKPolylineRenderer(polyline: line)
                 let casing = line.title == "casing"
@@ -356,7 +420,8 @@ struct RiskMapView: UIViewRepresentable {
         // MARK: Taps
 
         @objc func tapped(_ recognizer: UITapGestureRecognizer) {
-            guard recognizer.state == .ended, let map else { return }
+            // A finger still down means this tap was the start of a tap-and-hold zoom.
+            guard recognizer.state == .ended, let map, (touches?.active ?? 0) == 0 else { return }
             parent.onTap(map.convert(recognizer.location(in: map), toCoordinateFrom: map))
         }
 

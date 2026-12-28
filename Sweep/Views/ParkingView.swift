@@ -256,13 +256,20 @@ struct ParkingView: View {
 
     /// The map moved: `region` is centred on the pin.
     private func mapMoved(to region: MKCoordinateRegion, ended: Bool) {
+        // Moving or zooming the map puts the extra ticket data away: it belongs to the block it was opened on.
+        if expanded, let last = lastRegion {
+            let moved = CLLocation(latitude: region.center.latitude, longitude: region.center.longitude)
+                .distance(from: CLLocation(latitude: last.center.latitude, longitude: last.center.longitude))
+            let zoomed = abs(region.span.latitudeDelta / last.span.latitudeDelta - 1) > 0.05
+            if moved > 5 || zoomed { withAnimation(.snappy) { expanded = false } }
+        }
         if ended {
             center = region.center
             lastRegion = region
             outsideCity = !NYC.contains(region.center)
             if !outsideCity { seenCity = true }
             zoomedOut = region.span.latitudeDelta >= 0.016
-            riskHidden = region.span.latitudeDelta >= RiskLayer.maxSpan
+            riskHidden = region.span.latitudeDelta >= RiskLayer.areaSpan
             updatePreview(at: region.center)
         } else if pinActiveWhileMoving(to: region.center), region.span.latitudeDelta < 0.016 {
             // Still moving: follow the pin live, from the bundled data.
@@ -788,8 +795,8 @@ private struct RiskLegend: View {
                         .foregroundStyle(.secondary)
                 }
                 if isOn {
-                    if zoomedOut || !RiskLayer.shared.isAvailable {
-                        Text(RiskLayer.shared.isAvailable ? "Zoom in to see blocks" : "Not available")
+                    if !RiskLayer.shared.isAvailable {
+                        Text("Not available")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     } else {
@@ -805,6 +812,11 @@ private struct RiskLegend: View {
                         Text(caption)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                        if zoomedOut {
+                            Text("Average by area. Zoom in for blocks.")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        } else {
                         HStack(spacing: 4) {
                             Capsule()
                                 .fill(RiskLayer.color(level: -1, dark: dark))
@@ -812,6 +824,7 @@ private struct RiskLegend: View {
                             Text(shownKind == 0 ? "No data" : "Almost none, or no data")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
+                        }
                         }
                     }
                 }

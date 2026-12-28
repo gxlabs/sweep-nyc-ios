@@ -3,6 +3,7 @@
 
   signs.csv          every street cleaning sign (NYC DOT)
   signs-all.csv      the position of every parking sign
+  centerline.csv     the city's street centerlines (names and geometry)
   tickets-<id>.csv   every street cleaning ticket (violation code 21) per fiscal year
 """
 import os, subprocess, sys, urllib.parse
@@ -48,6 +49,9 @@ download("nfid-uabd",
 download("nfid-uabd", "borough,on_street,from_street,to_street,side_of_street,sign_x_coord,sign_y_coord",
          "sign_x_coord is not null", "order_number,sign_x_coord,sign_y_coord",
          os.path.join(DATA, "signs-all.csv"))
+# Street centerlines: places the block sides whose signs are listed without a position.
+download("inkn-q76z", "boroughcode,full_street_name,the_geom", "full_street_name is not null", "objectid",
+         os.path.join(DATA, "centerline.csv"))
 for dataset in sys.argv[1:] or ["9mwx-gamw", "pvqr-7yc4"]:
     download(dataset,
              "summons_number,violation_county,street_code1,street_code2,street_code3,issue_date,violation_time,street_name",
