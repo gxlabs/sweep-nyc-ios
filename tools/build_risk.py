@@ -180,13 +180,14 @@ def load_faces():
             rule = parse_rule(row["sign_description"])
             boro = BOROUGH.get(row["borough"].upper())
             if not rule or not boro or not row["side_of_street"]: continue
-            try: x, y = float(row["sign_x_coord"]), float(row["sign_y_coord"])
-            except ValueError: continue
             key = (boro, collapse(row["on_street"]), collapse(row["from_street"]), collapse(row["to_street"]),
                    row["side_of_street"].upper())
             face = faces.setdefault(key, {"rules": Counter(), "points": []})
             face["rules"][rule] += 1
-            face["points"].append((x, y))
+            # Some signs are listed without a position: the block side is still kept, and
+            # trace_lines places it from the streets around it.
+            try: face["points"].append((float(row["sign_x_coord"]), float(row["sign_y_coord"])))
+            except ValueError: pass
     # Other parking signs on the same block side fill out its full length.
     extra = os.path.join(DATA, "signs-all.csv")
     if os.path.exists(extra):
@@ -292,9 +293,76 @@ def trace_lines(faces):
         return (round(line[0] + shift * nx), round(line[1] + shift * ny),
                 round(line[2] + shift * nx), round(line[3] + shift * ny))
 
-    filled = 0
+    def shifted(line, side, distance):
+        """`line` moved sideways by `distance` feet toward the `side` of the street."""
+        ex, ey = line[2] - line[0], line[3] - line[1]
+        length = math.hypot(ex, ey)
+        nx, ny = -ey / length, ex / length
+        if nx * toward[side][0] + ny * toward[side][1] < 0: nx, ny = -nx, -ny
+        return (round(line[0] + distance * nx), round(line[1] + distance * ny),
+                round(line[2] + distance * nx), round(line[3] + distance * ny))
+
+    def reach(px, py, line):
+        """Distance from a point to a line segment."""
+        x1, y1, x2, y2 = line
+        ex, ey = x2 - x1, y2 - y1
+        t = max(0, min(1, ((px - x1) * ex + (py - y1) * ey) / (ex * ex + ey * ey)))
+        return math.hypot(x1 + t * ex - px, y1 + t * ey - py)
+
+    def corners(own, boro, cross, limit):
+        """Where the lines `own` (stretches of one street) meet the street `cross`."""
+        found = []
+        for a in own:
+            ax, ay = (a[0] + a[2]) / 2, (a[1] + a[3]) / 2
+            ex, ey = a[2] - a[0], a[3] - a[1]
+            length = math.hypot(ex, ey)
+            for b in by_street.get((boro, cross), ()):
+                if abs((b[0] + b[2]) / 2 - ax) > 4000 or abs((b[1] + b[3]) / 2 - ay) > 4000: continue
+                fx, fy = b[2] - b[0], b[3] - b[1]
+                denom = ex * fy - ey * fx
+                if abs(denom) < 0.2 * length * math.hypot(fx, fy): continue
+                t = ((b[0] - a[0]) * fy - (b[1] - a[1]) * fx) / denom
+                x, y = a[0] + t * ex, a[1] + t * ey
+                if reach(x, y, a) <= limit and reach(x, y, b) <= limit: found.append((x, y))
+        return found
+
+    def from_the_grid(key):
+        """A curb line for a block side with no positioned sign at all.
+
+        The other side of the same block, moved across the road, when that was fitted. Otherwise
+        the stretch of the street between the corners it makes with its two cross streets.
+        """
+        boro, on, frm, to, side = key
+        if side not in opposite: return None
+        for other in ((boro, on, frm, to, opposite[side]), (boro, on, to, frm, opposite[side])):
+            if other in fitted: return shifted(lines[other], side, 34)
+        # This side's own curb first, then the opposite curb moved across, then whatever there is.
+        # Fitted lines are extended up to 500 feet to reach a corner, and 1,000 only if that finds nothing:
+        # tried on sides whose position is known, the first lands a median 27 feet off, the second 37.
+        for limit, own, move in ((limit, *choice) for limit in (500, 1000) for choice in (
+                (by_street_side.get((boro, on, side), ()), 0),
+                (by_street_side.get((boro, on, opposite[side]), ()), 34),
+                (by_street.get((boro, on), ()), 0))):
+            starts, ends = corners(own, boro, frm, limit), corners(own, boro, to, limit)
+            best, best_d = None, 4000
+            for a in starts:
+                for b in ends:
+                    d = math.hypot(a[0] - b[0], a[1] - b[1])
+                    if 120 <= d < best_d: best, best_d = (a, b), d
+            if not best: continue
+            (ax, ay), (bx, by) = best
+            ux, uy = (bx - ax) / best_d, (by - ay) / best_d
+            line = (round(ax + 30 * ux), round(ay + 30 * uy), round(bx - 30 * ux), round(by - 30 * uy))
+            return shifted(line, side, move) if move else line
+        return None
+
+    filled = placed = 0
     for key, face in faces.items():
-        if lines[key]: continue
+        if lines[key] or face["points"]: continue
+        lines[key] = from_the_grid(key)
+        if lines[key]: placed += 1
+    for key, face in faces.items():
+        if lines[key] or not face["points"]: continue
         boro, on, frm, to, side = key
         px = sum(p[0] for p in face["points"]) / len(face["points"])
         py = sum(p[1] for p in face["points"]) / len(face["points"])
@@ -317,7 +385,9 @@ def trace_lines(faces):
         if t2 - t1 < 40: t1, t2 = -100, 100
         lines[key] = across_the_street(key, (round(px + t1 * dx), round(py + t1 * dy), round(px + t2 * dx), round(py + t2 * dy)))
         filled += 1
-    print(f"curb lines: {sum(1 for l in lines.values() if l) - filled:,} fitted from signs, {filled:,} traced from the street grid")
+    print(f"curb lines: {sum(1 for l in lines.values() if l) - filled - placed:,} fitted from signs, {filled:,} traced from the street grid, "
+          f"{placed:,} with no positioned sign placed from the streets around them, "
+          f"{sum(1 for l in lines.values() if not l):,} left out")
     return lines
 
 # ---------------------------------------------------------------- load tickets
@@ -383,6 +453,11 @@ def main():
     shares = [sum(held) / sum(posted)] + [h / p for h, p in zip(held, posted)]
     print("share of posted cleaning days held (all year, winter, spring, summer, fall):", [round(v, 3) for v in shares])
 
+    lines = trace_lines(faces)
+    # A side with no positioned sign that couldn't be placed either has nowhere to go on the map.
+    for key in [key for key, face in faces.items() if not lines[key] and not face["points"]]:
+        del faces[key]
+
     # Block sides grouped by block: borough + street + the pair of cross streets.
     blocks, by_street, truncated = defaultdict(list), defaultdict(lambda: defaultdict(set)), defaultdict(set)
     for key, face in faces.items():
@@ -393,7 +468,6 @@ def main():
         for name in (on, frm, to): truncated[(boro, canon(name[:20]))].add(canon(name))   # tickets cut names at 20 letters
         face.update(count=[0.0] * 4, offsets=[], key=key, seen=False,
                     days=frozenset(d for rule in face["rules"] for d in rule[0]))
-    lines = trace_lines(faces)
     street_faces = defaultdict(list)
     for key, face in faces.items():
         street_faces[(key[0], canon(key[1]))].append(face)
@@ -500,8 +574,6 @@ def main():
     for i, (name, _, _) in enumerate(TYPES):
         total, hit = sum(v for (k, _), v in type_total.items() if k == i), sum(v for (k, _), v in type_hit.items() if k == i)
         print(f"{name}: {total:,} tickets, {hit / max(total, 1):.1%} placed on a street cleaning block")
-
-    lines = trace_lines(faces)
 
     records, overall_rates, drawn = [], [], 0
     for key, face in faces.items():

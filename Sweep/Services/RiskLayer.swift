@@ -378,30 +378,28 @@ final class RiskLayer {
 
     // MARK: Map layer
 
-    /// Curb lines inside a map region, coloured for the given season. Empty when zoomed too far out.
-    /// Every drawable block side as one overlay per risk level (five in all), for the whole city.
+    /// Every drawable block side for the whole city as six overlays: first the sides with no ticket
+    /// data or almost no tickets of this kind (drawn grey, level -1), then one per risk level.
     /// Safe to call off the main thread: the layer doesn't change after it loads.
     func overlays(kind: Int, season: Season?) -> [MKMultiPolyline] {
-        var byLevel = [[MKPolyline]](repeating: [], count: 5)
+        var byLevel = [[MKPolyline]](repeating: [], count: 6)
         for index in records.indices {
             let r = records[index]
             guard r.x1 != r.x2 || r.y1 != r.y2 else { continue }
-            let level: Int
+            var level = -1
             if kind == 0 {
                 let rate = r.rates[season.map { $0.rawValue + 1 } ?? 0]
-                guard rate != 0xFFFF else { continue }
-                level = BlockRisk.level(Double(rate) / 100, cuts: cuts)
+                if rate != 0xFFFF { level = BlockRisk.level(Double(rate) / 100, cuts: cuts) }
             } else if kind == allKind {
-                guard let weekly = weeklyTotal(at: index, season: season), weekly >= 0.02 else { continue }
-                level = BlockRisk.level(weekly, cuts: Self.allCuts)
-            } else {
-                guard kind - 1 < typeCuts.count, kind - 1 < faces[index].types.count else { continue }
+                if let weekly = weeklyTotal(at: index, season: season), weekly >= 0.02 {
+                    level = BlockRisk.level(weekly, cuts: Self.allCuts)
+                }
+            } else if kind - 1 < typeCuts.count, kind - 1 < faces[index].types.count {
                 let rate = faces[index].types[kind - 1]
-                // Blocks with almost none of this ticket type are left out, to keep the map readable.
-                guard rate != 0xFFFF, rate >= 2 else { continue }
-                level = BlockRisk.level(Double(rate) / 100, cuts: typeCuts[kind - 1])
+                // Blocks with almost none of this ticket type stay grey, to keep the map readable.
+                if rate != 0xFFFF, rate >= 2 { level = BlockRisk.level(Double(rate) / 100, cuts: typeCuts[kind - 1]) }
             }
-            byLevel[min(level, 4)].append(MKPolyline(coordinates: coordinates[index], count: 2))
+            byLevel[min(level, 4) + 1].append(MKPolyline(coordinates: coordinates[index], count: 2))
         }
         return byLevel.map { MKMultiPolyline($0) }
     }
@@ -455,13 +453,15 @@ final class RiskLayer {
     static func color(level: Int, dark: Bool) -> Color {
         let light: [UInt32] = [0xE88A45, 0xD36A20, 0xAE4E14, 0x85390D, 0x5C2607]
         let darkRamp: [UInt32] = [0xB25117, 0xD86C25, 0xEF9159, 0xF7B88C, 0xFDDFC8]
-        let hex = (dark ? darkRamp : light)[min(max(level, 0), 4)]
+        // Level -1: no ticket data, or almost no tickets of the kind shown.
+        if level < 0 { return dark ? Color(white: 0.55) : Color(white: 0.6) }
+        let hex = (dark ? darkRamp : light)[min(level, 4)]
         return Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
 
     /// Busier blocks are also drawn thicker, so the map doesn't rely on colour alone.
     /// Thinner when the map is zoomed out, so neighbouring blocks don't merge.
     static func lineWidth(level: Int, zoomedOut: Bool = false) -> CGFloat {
-        (2 + CGFloat(level) * 0.6) * (zoomedOut ? 0.55 : 1)
+        (2 + CGFloat(max(level, 0)) * 0.6) * (zoomedOut ? 0.55 : 1)
     }
 }

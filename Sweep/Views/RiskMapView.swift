@@ -11,7 +11,7 @@ struct MapFocus: Equatable {
 
 /// The parking map, on MapKit's own view.
 ///
-/// Every block side of one risk level is a single `MKMultiPolyline`, so the whole city is five
+/// Every block side of one risk level is a single `MKMultiPolyline`, so the whole city is six
 /// overlays that MapKit draws in tiles off the main thread, instead of a thousand separate lines.
 struct RiskMapView: UIViewRepresentable {
     var focus: MapFocus?
@@ -294,16 +294,17 @@ struct RiskMapView: UIViewRepresentable {
             riskOverlays = []
             riskLevels = [:]
             guard key.show else { return }
-            // Build the five overlays off the main thread; MapKit then draws them in the background too.
+            // Build the six overlays off the main thread; MapKit then draws them in the background too.
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let overlays = RiskLayer.shared.overlays(kind: key.kind, season: Season(rawValue: key.season))
                 DispatchQueue.main.async {
                     guard let self, self.riskKey == key, let map = self.map else { return }
                     self.riskOverlays = overlays
-                    for (level, overlay) in overlays.enumerated() {
-                        self.riskLevels[ObjectIdentifier(overlay)] = level
+                    for (index, overlay) in overlays.enumerated() {
+                        // The first overlay is the grey "no data" lines, level -1.
+                        self.riskLevels[ObjectIdentifier(overlay)] = index - 1
                         // Under the highlighted block, busier levels above quieter ones.
-                        map.insertOverlay(overlay, at: level, level: .aboveRoads)
+                        map.insertOverlay(overlay, at: index, level: .aboveRoads)
                     }
                     self.styleLines()
                 }

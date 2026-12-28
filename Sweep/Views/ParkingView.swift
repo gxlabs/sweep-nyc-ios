@@ -805,6 +805,14 @@ private struct RiskLegend: View {
                         Text(caption)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            Capsule()
+                                .fill(RiskLayer.color(level: -1, dark: dark))
+                                .frame(width: 16, height: RiskLayer.lineWidth(level: -1))
+                            Text(shownKind == 0 ? "No data" : "Almost none, or no data")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
