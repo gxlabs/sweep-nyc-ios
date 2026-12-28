@@ -1,5 +1,9 @@
 # Sweep NYC (iOS)
 
+@~/Code/gxlabs-app-kit/CLAUDE.md
+
+Everything in the kit's file above applies here, except where this file says otherwise. The build number is assigned by Apple on upload, so there is no `Version.xcconfig` and `appkit version stamp` doesn't apply.
+
 The Xcode project is generated: after changing `project.yml`, run `xcodegen generate`.
 
 Unit tests (the UI tests are slow and not needed for most changes):
@@ -8,18 +12,23 @@ Unit tests (the UI tests are slow and not needed for most changes):
 
 ## App Store Connect
 
-The scripts in `tools/` talk to the App Store Connect API. Run them with `tools/.venv/bin/python`.
+Status, screenshot upload and submitting go through the shared kit's `appkit asc`
+(see the kit's file above), configured by `appkit.toml`:
 
-- `tools/state.py`: read-only status (version state, attached build, newest builds, review submissions).
-- `tools/submit.py <build>`: waits for the build to process, pulls whatever is waiting for review, attaches the build and submits it.
-- `tools/submit.py --pull`: only pulls the waiting submission from review.
-- `tools/asc.py`: listing text, review notes and screenshots (`--only-screenshots` leaves the text alone). Submits nothing.
+- `appkit asc state`: read-only status (version state, attached build, newest builds, review submissions).
+- `appkit asc submit <build>`: waits for the build to process, pulls whatever is waiting for review, attaches the build and submits it.
+- `appkit asc pull`: only pulls the waiting submission from review.
+- `appkit asc screenshots`: replaces the 6.9-inch set with the numbered frames in `appstore/` (`--dry-run` to see what it would do).
 
-Credentials are in `.asc.env` at the top of the repo (git-ignored): `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`, read by `tools/asc_auth.py`. Never print or commit these values, and don't echo the file. If `.asc.env` is missing, ask Glen for the issuer id; the key file is in `~/.appstoreconnect/`.
+The listing text, review notes, categories, price and age rating are Sweep's own, in `tools/asc.py` (run with `tools/.venv/bin/python`; it submits nothing). Don't use its `--screenshots` flags: use `appkit asc screenshots`.
 
-If `tools/.venv` is missing:
+Credentials are in `.asc.env` at the top of the repo (git-ignored) or `~/.appstoreconnect/asc.env`: `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`, read by the kit and by `tools/asc_auth.py`. Never print or commit these values, and don't echo the file. If both are missing, ask Glen for the issuer id; the key file is in `~/.appstoreconnect/`.
+
+If `tools/.venv` is missing (for `tools/asc.py` and the data scripts):
 
     python3 -m venv tools/.venv && tools/.venv/bin/pip install httpx pyjwt cryptography
+
+The frames in `appstore/` are built by `tools/make_screenshots.py` from raw simulator screenshots. It is Sweep's own layout (navy, with the green "free" panel), not the kit's composer.
 
 ### Upload and submit a build
 
@@ -32,8 +41,8 @@ Uploading and submitting are outward-facing: do them only when Glen asks.
        xcodebuild -exportArchive -archivePath build/Sweep.xcarchive -exportOptionsPlist build/ExportOptions.plist -exportPath build/export -allowProvisioningUpdates
 
    Look for `Upload succeeded`. `build/` is git-ignored; if `ExportOptions.plist` is gone, recreate it with method `app-store-connect`, destination `upload`, team `57MXTRM398`, automatic signing and `manageAppVersionAndBuildNumber` true.
-3. Find the new build number: `tools/.venv/bin/python tools/state.py` lists the newest builds first (it may say `PROCESSING` for a few minutes).
-4. Submit it: `tools/.venv/bin/python tools/submit.py <build>`. It ends with `final state: WAITING_FOR_REVIEW`. Right after attaching a build Apple can answer 409 "not ready to be submitted yet"; the script retries for several minutes.
-5. Confirm with `tools/state.py`.
+3. Find the new build number: `appkit asc state` lists the newest builds first (it may say `PROCESSING` for a few minutes).
+4. Submit it: `appkit asc submit <build>`. It ends with `final state: WAITING_FOR_REVIEW`. Right after attaching a build Apple can answer 409 "not ready to be submitted yet"; the script retries for several minutes.
+5. Confirm with `appkit asc state`.
 
-Screenshots are uploaded separately with `tools/asc.py --only-screenshots`, while the version is editable (after a pull, before submitting).
+Screenshots are uploaded separately with `appkit asc screenshots`, while the version is editable (after a pull, before submitting).

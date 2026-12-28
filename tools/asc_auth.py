@@ -1,4 +1,4 @@
-"""App Store Connect API access shared by asc.py, state.py and submit.py.
+"""App Store Connect API access for asc.py. Status, screenshots and submitting are `appkit asc` now.
 
 Credentials come from the environment (ASC_KEY_ID, ASC_ISSUER_ID, optionally ASC_KEY_PATH) or,
 when those are not set, from the git-ignored .asc.env at the top of the repo. Never print them.

@@ -1,0 +1,18 @@
+# What the gxlabs-app-kit tools need to know about Sweep NYC (~/Code/gxlabs-app-kit).
+# Paths are relative to this file. Sweep uses the kit for App Store Connect and the
+# site; its screenshots have their own layout, in tools/make_screenshots.py.
+
+[app]
+name = "Sweep NYC"
+slug = "sweep-nyc"                  # folder on gxlabs.github.io and media file prefix
+bundle_id = "co.gxlabs.sweep-nyc"
+scheme = "Sweep"
+icon = "Sweep/Assets.xcassets/AppIcon.appiconset/icon.png"
+
+[asc]
+display_type = "APP_IPHONE_67"      # the 6.9-inch set: the frames are 1320x2868
+frames = "appstore"
+pattern = "[0-9]-*.png"             # the numbered frames, not the header and search art beside them
+
+[site]
+header = "appstore/header-3840x1646.png"
